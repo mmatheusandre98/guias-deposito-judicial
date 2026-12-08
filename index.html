@@ -18,8 +18,6 @@
   .resumo div{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:16px 18px;box-shadow:0 4px 14px rgba(11,92,173,.08)}
   .resumo b{display:block;color:var(--azul);font-size:13px;text-transform:uppercase;letter-spacing:.5px}
   .resumo span{font-size:15px}
-  nav.indice{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:12px 18px;margin-bottom:22px;font-size:15px}
-  nav.indice a{margin-right:14px;white-space:nowrap}
   section{background:#fff;border:1px solid var(--borda);border-radius:14px;padding:26px 28px;margin-bottom:22px;box-shadow:0 4px 14px rgba(11,92,173,.06)}
   section h2{margin:0 0 4px;font-size:23px;display:flex;align-items:center;gap:12px}
   section h2 .n{background:var(--azul);color:#fff;border-radius:50%;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;font-size:17px;flex:none}
@@ -29,243 +27,228 @@
   .passo .b{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--azul);color:var(--azul);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px;margin-top:1px}
   .passo .c{flex:1;min-width:0}
   .passo .c p{margin:0 0 6px}
+  kbd{background:#fff;border:1px solid #b9c6d6;border-bottom-width:3px;border-radius:5px;padding:1px 7px;font:600 14px Consolas,monospace}
   code{background:var(--azul-cl);color:var(--azul-esc);padding:1px 6px;border-radius:4px;font-size:14px;word-break:break-word}
-  .bm{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:8px;background:var(--azul);color:#fff!important;text-decoration:none;font-weight:600;font-size:16px;box-shadow:0 3px 0 var(--azul-esc)}
-  .bm.sec{background:#fff;color:var(--azul)!important;border:1px solid var(--azul);box-shadow:none}
-  .botoes{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0 6px}
   .legenda{font-size:13px;color:var(--cinza);margin:4px 0 0}
+  .botoes{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0 6px}
+  .bm{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:8px;background:var(--azul);color:#fff!important;text-decoration:none;font-weight:600;font-size:16px;cursor:grab;box-shadow:0 3px 0 var(--azul-esc)}
+  .bm:active{cursor:grabbing}
+  .bm.bb{background:#c9a400;box-shadow:0 3px 0 #8a7000;color:#1d2733!important}
+  .navegador{border:1px solid var(--borda);border-radius:10px;overflow:hidden;margin:12px 0 4px;background:#fff;font-size:13px}
+  .navegador .barra{background:#eef2f7;padding:8px 12px;display:flex;gap:8px;align-items:center}
+  .navegador .url{flex:1;background:#fff;border-radius:16px;padding:4px 12px;color:#6b7785}
+  .navegador .fav{background:#f8fafc;border-top:1px solid #e3e9f0;padding:6px 12px;display:flex;gap:14px;align-items:center;color:#445;flex-wrap:wrap}
+  .navegador .fav .novo{background:var(--azul-cl);border:1px dashed var(--azul);color:var(--azul-esc);border-radius:6px;padding:2px 10px;font-weight:600}
+  .navegador .seta{color:var(--azul);font-weight:700}
+  .navegador .tela{height:56px;display:flex;align-items:center;justify-content:center;color:#9aa6b4}
   .fluxo{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:8px 0 4px}
   .fluxo div{background:var(--azul-cl);border-radius:8px;padding:10px;font-size:14px;text-align:center}
   .fluxo div.voce{background:#fff6e0;color:#7a5600;font-weight:600}
   table.campos{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0}
   table.campos td{border-bottom:1px solid #edf1f5;padding:6px 8px}
-  table.campos td:first-child{color:var(--cinza);width:42%}
+  table.campos td:first-child{color:var(--cinza);width:40%}
   .dica{background:var(--azul-cl);border-left:4px solid var(--azul);border-radius:6px;padding:12px 16px;margin:14px 0;font-size:15px}
   .seguro{background:#eaf6ec;border-left:4px solid #107c10;border-radius:6px;padding:12px 16px;font-size:15px;margin:14px 0}
   .atencao{background:#fdecee;border-left:4px solid #c50f1f;border-radius:6px;padding:12px 16px;font-size:15px;margin:14px 0}
-  details{border:1px solid var(--borda);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fff}
-  details summary{cursor:pointer;font-weight:600}
-  details p{margin:8px 0 2px}
-  /* reprodução do painel */
-  .painel{border:1px solid #c8d3e0;border-radius:8px;overflow:hidden;font:13px "Segoe UI",Arial,sans-serif;margin:12px 0 4px;box-shadow:0 6px 20px rgba(0,0,0,.08)}
-  .painel .h{background:#0b5cad;color:#fff;padding:9px 12px;display:flex;gap:8px;align-items:center}
-  .painel .h b{flex:1}.painel .h span{background:#fff;color:#0b5cad;border-radius:4px;padding:2px 8px;font-size:12px}
-  .painel .bar{padding:8px 12px;border-bottom:1px solid #eee;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .painel .btn{background:#0b5cad;color:#fff;border-radius:4px;padding:4px 10px}
-  .painel .btn.sec{background:#fff;color:#0b5cad;border:1px solid #0b5cad}
-  .painel .sel{border:1px solid #bbb;border-radius:4px;padding:2px 6px;background:#fff}
-  .painel table{width:100%;border-collapse:collapse}
-  .painel th{background:#f4f7fb;text-align:left;padding:6px;font-weight:600}
-  .painel td{border-bottom:1px solid #eee;padding:6px;vertical-align:middle}
-  .painel .id{font:12px Consolas,monospace;border:1px solid #ccc;border-radius:3px;padding:1px 5px;color:#999}
-  .painel .ok{color:#107c10;font-weight:600}.painel .an{color:#8a6d00;font-weight:600}.painel .er{color:#a4262c;font-weight:600}
-  .painel .off td{color:#999}
-  .painel .f{padding:8px 12px;border-top:1px solid #eee;display:flex;gap:8px;align-items:center}.painel .f span:first-child{flex:1;color:#555}
-  .marca{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#ffb900;color:#000;font:700 12px Arial;align-items:center;justify-content:center;margin-right:2px}
   .faixas{display:grid;gap:8px;margin:10px 0}
   .faixa{color:#fff;font-weight:600;padding:10px 14px;border-radius:6px;font-size:15px;text-align:center}
   .faixa small{display:block;font-weight:400;opacity:.9}
+  .tela-bb{display:grid;grid-template-columns:180px 1fr;border:1px solid #c8d3e0;border-radius:8px;overflow:hidden;font:13px "Segoe UI",Arial,sans-serif;margin:12px 0 4px}
+  .tela-bb .esq{background:#fff;border-right:1px solid #d9e3ef}
+  .tela-bb .esq b{display:block;background:#0b5cad;color:#fff;padding:8px 10px}
+  .tela-bb .esq div{padding:6px 10px;border-bottom:1px solid #eee}
+  .tela-bb .esq small{display:block;font-weight:600}
+  .tela-bb .dir .f{background:#8a6d00;color:#fff;font-weight:600;padding:8px;text-align:center}
+  .tela-bb .dir .site{padding:14px;color:#555;background:#fff}
+  .tela-bb .dir .site .y{background:#fae100;height:22px;margin:-14px -14px 12px}
+  details{border:1px solid var(--borda);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fff}
+  details summary{cursor:pointer;font-weight:600}
+  details p{margin:8px 0 2px}
   footer{max-width:900px;margin:0 auto;padding:10px 20px 30px;display:flex;justify-content:flex-end}
   footer div{text-align:right;font-size:13px;color:var(--cinza);line-height:1.4}
   footer b{color:var(--azul-esc)}
-  @media (max-width:700px){.resumo,.fluxo{grid-template-columns:1fr}section{padding:20px 18px}section .quando{margin-left:0}.topo h1{font-size:28px}.painel{font-size:12px}}
+  @media (max-width:700px){.resumo,.fluxo{grid-template-columns:1fr}section{padding:20px 18px}section .quando{margin-left:0}.topo h1{font-size:28px}.tela-bb{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 
 <div class="topo"><div class="in">
   <h1>Guias de Depósito Judicial</h1>
-  <p>Acha no SharePoint as PDs que ainda não têm guia, emite a nova parcela no site do Banco do Brasil e salva a guia com o nome certo na pasta do ano. Você só resolve o captcha e clica em Gerar.</p>
+  <p>Acha no SharePoint as PDs que ainda não têm guia, preenche a nova parcela no site do Banco do Brasil e salva cada guia com o nome certo na pasta do ano. Não instala nenhum programa.</p>
 </div></div>
 
 <div class="wrap">
 
 <div class="resumo">
-  <div><b>Onde</b><span>SharePoint RP Pag + site de Depósito Judicial do BB</span></div>
-  <div><b>Você faz</b><span>Marca as PDs, resolve o captcha e clica em Gerar</span></div>
-  <div><b>Resultado</b><span><code>… - Guia.pdf</code> ao lado da PD no SharePoint (e uma cópia em Downloads)</span></div>
+  <div><b>Parte 1 · uma vez só</b><span>Colocar os 2 botões nos favoritos</span></div>
+  <div><b>Parte 2 · SharePoint + BB</b><span>Escolher as PDs e emitir as guias</span></div>
+  <div><b>Parte 3 · SharePoint</b><span>Subir as guias baixadas, já com o nome certo</span></div>
 </div>
 
-<nav class="indice"><b>Tutorial:</b>
-  <a href="#instalar">1. Instalar</a>
-  <a href="#emitir">2. Emitir guias</a>
-  <a href="#painel">3. Entendendo o painel</a>
-  <a href="#problemas">4. Quando algo dá errado</a>
-  <a href="#regras">5. Regras e travas</a>
-</nav>
-
 <!-- ============================== 1 ============================== -->
-<section id="instalar">
-  <h2><span class="n">1</span>Instalar (uma vez só, uns 5 minutos)</h2>
-  <p class="quando">No Chrome ou no Edge do trabalho. Cada colega faz isso no próprio computador.</p>
+<section>
+  <h2><span class="n">1</span>Instalar os botões</h2>
+  <p class="quando">Só na primeira vez. Leva 1 minuto. Funciona no Chrome e no Edge.</p>
 
-  <div class="passo"><div class="b">1</div><div class="c">
-    <p>Instale a extensão <b>Tampermonkey</b> e clique em <b>Usar no Chrome</b> (ou <b>Obter</b>, no Edge):</p>
+  <div class="passo"><div class="b">a</div><div class="c">
+    <p>Deixe a <b>barra de favoritos</b> aparecendo no navegador. Aperte ao mesmo tempo:</p>
+    <p><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd></p>
+    <p class="legenda">Ela aparece logo abaixo da barra de endereço. Se sumir, aperte de novo.</p>
+  </div></div>
+
+  <div class="passo"><div class="b">b</div><div class="c">
+    <p><b>Clique, segure e arraste</b> cada botão abaixo até a barra de favoritos, e solte. <u>Não clique</u> neles aqui nesta página.</p>
     <div class="botoes">
-      <a class="bm sec" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener">Tampermonkey para Chrome</a>
-      <a class="bm sec" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener">Tampermonkey para Edge</a>
+      <a class="bm" href="#" data-src="sharepoint.js" title="Arraste para a barra de favoritos">🏦 Guias BB</a>
+      <a class="bm bb" href="#" data-src="bb.js" title="Arraste para a barra de favoritos">▶ Preencher BB</a>
+    </div>
+    <p class="legenda">Depois de arrastar, a barra fica assim:</p>
+    <div class="navegador">
+      <div class="barra"><span>←&nbsp; →&nbsp; ⟳</span><span class="url">rioprevidenciarjgovbr.sharepoint.com</span></div>
+      <div class="fav"><span>★ Favoritos</span><span class="seta">→</span><span class="novo">🏦 Guias BB</span><span class="novo">▶ Preencher BB</span></div>
+      <div class="tela">(página do site)</div>
     </div>
   </div></div>
 
-  <div class="passo"><div class="b">2</div><div class="c">
-    <p>Libere os scripts. Na barra de endereço, digite <code>chrome://extensions</code> (no Edge: <code>edge://extensions</code>). Clique em <b>Detalhes</b> no Tampermonkey e ligue <b>Permitir scripts do usuário</b>.</p>
-    <p class="legenda">Se essa opção não aparecer, ligue o <b>Modo do desenvolvedor</b> no canto superior direito dessa mesma página. Sem esse passo, o Tampermonkey instala, mas o script não roda.</p>
+  <div class="passo"><div class="b">c</div><div class="c">
+    <p>Libere as janelas (pop-ups) do SharePoint e do BB. Na primeira vez que o navegador mostrar o aviso de <b>pop-up bloqueado</b> (ícone no fim da barra de endereço), clique nele e escolha <b>Sempre permitir</b>. Faça isso no SharePoint e no site do BB.</p>
   </div></div>
 
-  <div class="passo"><div class="b">3</div><div class="c">
-    <p>Clique no botão abaixo. Abre uma tela do Tampermonkey. Clique em <b>Instalar</b>.</p>
-    <div class="botoes"><a class="bm" href="guias-deposito.user.js">⬇ Instalar o script</a></div>
-    <p class="legenda">As atualizações chegam sozinhas pelo Tampermonkey.</p>
-  </div></div>
-
-  <div class="passo"><div class="b">4</div><div class="c">
-    <p>Libere as janelas (pop-ups) nos dois sites. Em cada um, clique no <b>cadeado</b> ao lado do endereço → <b>Configurações do site</b> → <b>Pop-ups e redirecionamentos: Permitir</b>:</p>
-    <ul>
-      <li><code>https://rioprevidenciarjgovbr.sharepoint.com</code> (para abrir a aba do BB)</li>
-      <li><code>https://www63.bb.com.br</code> (para abrir a janela da guia)</li>
-    </ul>
-    <p class="legenda">Na primeira vez que baixar mais de uma guia, o navegador pode perguntar se o site pode <b>baixar vários arquivos</b>. Responda <b>Permitir</b>.</p>
-  </div></div>
-
-  <div class="passo"><div class="b">5</div><div class="c">
-    <p>Confira: abra o <b>SharePoint RP Pag</b> (qualquer página do site). O botão <b>🏦 Guias BB</b> tem que aparecer no canto inferior direito. Se não aparecer, aperte <b>F5</b>. Se ainda não aparecer, refaça o passo 2.</p>
-  </div></div>
+  <div class="dica">Pronto. Os botões ficam salvos no navegador. Quando sair uma versão nova, é só arrastar de novo e substituir.</div>
 </section>
 
 <!-- ============================== 2 ============================== -->
-<section id="emitir">
+<section>
   <h2><span class="n">2</span>Emitir as guias</h2>
-  <p class="quando">Sempre que houver PD sem guia. Dá para emitir uma ou várias de uma vez.</p>
+  <p class="quando">Sempre que houver PD sem guia. Uma ou várias de uma vez.</p>
 
   <div class="fluxo">
-    <div>1. Busca PDs sem guia</div><div>2. Lê o ID na guia mãe</div><div class="voce">3. Você: captcha</div><div class="voce">4. Você: Gerar</div><div>5. Salva no SharePoint</div>
+    <div>1. Busca PDs sem guia</div><div>2. Lê o ID na guia mãe</div><div class="voce">3. Você: captcha</div><div class="voce">4. Você: Gerar e baixar</div><div>5. Sobe no SharePoint</div>
   </div>
 
   <div class="passo"><div class="b">1</div><div class="c">
-    <p>No SharePoint RP Pag, clique em <b>🏦 Guias BB</b> e depois em <b>🔎 Buscar PDs sem guia</b>.</p>
-    <p>A busca lê todas as pastas de processo de <code>RP PENSÃO</code> e leva cerca de <b>30 segundos</b>. A lista abre na competência mais recente. Use <b>Competência</b> para trocar e o campo de texto para filtrar por nome ou número do processo.</p>
+    <p>Abra o <b>SharePoint RP Pag</b> (qualquer página do site) e clique em <b>🏦 Guias BB</b> na barra de favoritos. Abre o painel.</p>
   </div></div>
 
   <div class="passo"><div class="b">2</div><div class="c">
-    <p>Confira a coluna <b>Justiça</b> (vem do número do processo e é confirmada pela guia mãe). Marque as PDs que quer emitir (ou <b>marcar todas</b>) e clique em <b>▶ Emitir selecionadas</b>.</p>
+    <p>Clique em <b>🔎 Buscar PDs sem guia</b>. Ele lê todas as pastas de processo de <code>RP PENSÃO</code> (uns 30 segundos) e lista cada PD que ainda não tem Guia da mesma competência. Escolha a <b>Competência</b> e confira a coluna <b>Justiça</b>.</p>
   </div></div>
 
   <div class="passo"><div class="b">3</div><div class="c">
-    <p>Abre uma aba do BB. O script escolhe sozinho <b>Estadual/Trabalhista</b> e <b>Nova parcela de primeiro depósito</b> e cola o ID da guia mãe. Aparece a <b>faixa amarela</b>: marque <b>"Não sou um robô"</b> (e resolva as imagens, se pedir). O script continua sozinho na hora.</p>
+    <p>Marque as PDs (ou <b>marcar todas</b>) e clique em <b>▶ Emitir selecionadas</b>. O painel confere de novo se ninguém subiu a guia, lê o ID de cada guia mãe e <b>abre uma aba do BB</b>.</p>
   </div></div>
 
   <div class="passo"><div class="b">4</div><div class="c">
-    <p>O formulário é preenchido e aparece a <b>faixa verde</b>. O botão <b>Gerar</b> fica contornado em amarelo. <b>Confira o valor</b> e clique em <b>Gerar</b>.</p>
+    <p>Na aba do BB, clique no favorito <b>▶ Preencher BB</b>. A tela fica assim: a fila à esquerda e o site do BB à direita.</p>
+    <div class="tela-bb">
+      <div class="esq"><b>Guias BB – fila</b><div>ACCACIO MARTINS 10/2026<small style="color:#8a6d00">⏳ resolva o captcha</small></div><div>SERGIO J. OLIVEIRA 10/2026<small style="color:#777">na fila</small></div><div>RODRIGO M. FREITAS 10/2026<small style="color:#777">na fila</small></div></div>
+      <div class="dir"><div class="f">Marque "Não sou um robô" no quadro abaixo. O resto segue sozinho.</div><div class="site"><div class="y"></div>Nova parcela de primeiro depósito<br>Identificador: 0812800000…<br>☐ Não sou um robô</div></div>
+    </div>
   </div></div>
 
   <div class="passo"><div class="b">5</div><div class="c">
-    <p>Abre a janela da guia. O script pega o PDF e <b>confere se é do processo e do valor certos</b>. Depois ele salva no SharePoint, baixa uma cópia na pasta Downloads e fecha a janela. Em seguida volta para a aba do BB e começa a próxima PD. Você repete os passos 3 e 4.</p>
+    <p>Para cada guia, a sua parte é:</p>
+    <ul>
+      <li><b>Faixa amarela:</b> marque <b>"Não sou um robô"</b>. O script cola o ID e preenche todo o formulário sozinho.</li>
+      <li><b>Faixa verde:</b> confira o valor e clique em <b>Gerar</b> (botão contornado em amarelo).</li>
+      <li>Abre a janela do BB com a guia: clique em <b>⬇</b> para <b>baixar o PDF</b>. Pode deixar as janelas abertas e baixar depois.</li>
+    </ul>
+    <p>Logo depois do Gerar, o script já passa para a próxima guia da fila.</p>
   </div></div>
-
-  <div class="dica"><b>Dica:</b> deixe o painel do SharePoint e a aba do BB lado a lado. A coluna <b>Situação</b> do painel mostra em que passo cada PD está.</div>
 
   <h3>O que ele preenche no BB</h3>
   <table class="campos">
-    <tr><td>Tipo de Justiça</td><td>Estadual ou Trabalhista (da guia mãe)</td></tr>
+    <tr><td>Tipo de Justiça</td><td>Estadual ou Trabalhista (lido da guia mãe)</td></tr>
     <tr><td>Pré-cadastramento</td><td>Nova parcela de primeiro depósito</td></tr>
     <tr><td>Nº Identificador anterior</td><td>o ID da guia mãe (ex.: 081010000107223866)</td></tr>
-    <tr><td>Número da Guia</td><td>(vazio)</td></tr>
     <tr><td>Valor da Guia</td><td>o valor do nome da PD</td></tr>
-    <tr><td>Depositante</td><td>Outros</td></tr>
-    <tr><td>Nome</td><td>FUNDO UNICO DE PREVIDENCIA SOC</td></tr>
+    <tr><td>Depositante / Nome</td><td>Outros · FUNDO UNICO DE PREVIDENCIA SOC</td></tr>
     <tr><td>Tipo de Pessoa / CNPJ</td><td>Jurídica · 03066219000181</td></tr>
     <tr><td>Observação</td><td>Retencao na Folha de Pagto competencia <i>MM AAAA</i> (da PD)</td></tr>
   </table>
 
-  <h3>Nome do arquivo</h3>
-  <p>É o nome da PD, trocando o número da PD por <b>Guia</b>. O arquivo vai para a <b>mesma pasta do ano</b> da PD:</p>
-  <p><code>ALAN … (09 2024 - R$ 26.567,51) 10 2026 - R$ 434,39 - 2026PD05978.pdf</code><br>
-  → <code>ALAN … (09 2024 - R$ 26.567,51) 10 2026 - R$ 434,39 - Guia.pdf</code></p>
-  <p>Se a PD tem <code>(RP)</code>, a guia também ganha: <code>… - Guia (RP).pdf</code>.</p>
+  <h3>As faixas na aba do BB</h3>
+  <div class="faixas">
+    <div class="faixa" style="background:#0b5cad">Abrindo o BB… / preenchendo…<small>Azul: o script está trabalhando.</small></div>
+    <div class="faixa" style="background:#8a6d00">Marque "Não sou um robô"<small>Amarela: sua vez – captcha.</small></div>
+    <div class="faixa" style="background:#107c10">Confira e clique em Gerar<small>Verde: sua vez – conferir e gerar.</small></div>
+    <div class="faixa" style="background:#a4262c">Erro em … – seguindo para a próxima<small>Vermelha: aquela guia não foi gerada. O motivo aparece também no painel do SharePoint.</small></div>
+  </div>
 </section>
 
 <!-- ============================== 3 ============================== -->
-<section id="painel">
-  <h2><span class="n">3</span>Entendendo o painel</h2>
-  <p class="quando">Reprodução do painel, com exemplos de cada situação.</p>
+<section>
+  <h2><span class="n">3</span>Subir as guias no SharePoint</h2>
+  <p class="quando">Quando terminar de baixar as guias.</p>
 
-  <div class="painel">
-    <div class="h"><b>Guias de depósito judicial – BB</b><span>⚙ Opções</span><span>Fechar</span></div>
-    <div class="bar"><span class="btn">🔎 Buscar PDs sem guia</span> Competência: <span class="sel">10/2026 (42) ▾</span> <span class="sel" style="color:#999">Filtrar por nome ou processo</span> ☐ marcar todas</div>
-    <table>
-      <tr><th></th><th>Nome / processo</th><th>Comp.</th><th>Valor</th><th>Justiça</th><th>ID da guia mãe</th><th>Situação</th><th></th></tr>
-      <tr><td>☑</td><td><b>ACCACIO MARTINS</b><br><small>0100923-22.2020.5.01.0053</small></td><td>10/2026</td><td>R$ 1.501,75</td><td><span class="sel">Trabalhista ▾</span></td><td><span class="id">081280000012345678</span></td><td class="an">⏳ Resolva o captcha no BB</td><td>📎</td></tr>
-      <tr><td>☑</td><td><b>SERGIO JOSE DE OLIVEIRA</b><br><small>0031926-68.2017.8.19.0205</small></td><td>10/2026</td><td>R$ 765,44</td><td><span class="sel">Estadual ▾</span></td><td><span class="id">lido ao emitir</span></td><td></td><td>📎</td></tr>
-      <tr><td>☐</td><td><b>ALAN DE LON DA SILVA CORREA</b><br><small>0036691-67.2017.8.19.0210</small></td><td>10/2026</td><td>R$ 434,39</td><td><span class="sel">Estadual ▾</span></td><td><span class="id">081010000107223866</span></td><td class="ok">✔ Guia salva no SharePoint</td><td>📎</td></tr>
-      <tr class="off"><td>☐</td><td><b>SYLVIO NEY DE LUCAS</b><br><small>0290898-72.2020.8.19.0001</small></td><td>10/2026</td><td>R$ 400,00</td><td><span class="sel">Estadual ▾</span></td><td class="er">sem guia mãe</td><td></td><td>📎</td></tr>
-    </table>
-    <div class="f"><span>Emitindo 1 de 2 – ACCACIO MARTINS 10/2026</span><span class="btn sec">■ Parar</span><span class="btn">▶ Emitir selecionadas (2)</span></div>
-  </div>
-  <p class="legenda">Os números de ID acima são só ilustração.</p>
+  <div class="passo"><div class="b">1</div><div class="c">
+    <p>Volte à aba do SharePoint. No painel, clique em <b>📥 Subir guias baixadas</b>.</p>
+  </div></div>
+  <div class="passo"><div class="b">2</div><div class="c">
+    <p>Clique no quadro tracejado e escolha os PDFs que você baixou (na pasta <b>Downloads</b>), ou arraste os arquivos para dentro do quadro.</p>
+  </div></div>
+  <div class="passo"><div class="b">3</div><div class="c">
+    <p>O painel lê cada guia e mostra para qual PD ela vai, comparando o <b>processo</b> e o <b>valor</b> escritos na guia. Se aparecer <b>"confira"</b>, ele não conseguiu ler o PDF e usou a ordem em que as guias foram geradas. Corrija na lista, se precisar.</p>
+  </div></div>
+  <div class="passo"><div class="b">4</div><div class="c">
+    <p>Clique em <b>⬆ Enviar</b>. Cada guia vai para a <b>pasta do ano</b> da PD, com o nome da PD e <b>Guia</b> no lugar do número:</p>
+    <p><code>ALAN … 10 2026 - R$ 434,39 - 2026PD05978.pdf</code> → <code>ALAN … 10 2026 - R$ 434,39 - Guia.pdf</code><br>
+    Se a PD tem <code>(RP)</code>, a guia fica <code>… - Guia (RP).pdf</code>.</p>
+  </div></div>
 
-  <table class="campos">
-    <tr><td>Justiça</td><td>Dá para trocar antes de emitir, se estiver errada.</td></tr>
-    <tr><td>ID da guia mãe</td><td>Lido automaticamente do PDF "GUIA - …" da pasta do processo. Se não achar, digite à mão.</td></tr>
-    <tr><td>📎</td><td>Sobe um PDF que você baixou à mão, já com o nome certo e na pasta certa.</td></tr>
-    <tr><td>■ Parar</td><td>Interrompe a fila depois da PD atual.</td></tr>
-    <tr><td>⚙ Opções</td><td>Pasta de busca (padrão RP PENSÃO), clicar em Gerar sozinho, baixar cópia no computador e observação com acento.</td></tr>
-  </table>
-
-  <h3>As faixas na aba do BB</h3>
-  <div class="faixas">
-    <div class="faixa" style="background:#0b5cad">Guias BB: ACCACIO MARTINS 10/2026 – escolhendo Trabalhista / Nova parcela…<small>Azul: o script está trabalhando. Não precisa fazer nada.</small></div>
-    <div class="faixa" style="background:#8a6d00">Resolva o captcha ("Não sou um robô"). O script continua sozinho.<small>Amarela: sua vez – resolva o captcha.</small></div>
-    <div class="faixa" style="background:#107c10">Confira e clique em Gerar (botão marcado em amarelo).<small>Verde: sua vez – confira o valor e clique em Gerar.</small></div>
-    <div class="faixa" style="background:#a4262c">Guias BB – O processo desta tela não é o …. Nada foi gerado.<small>Vermelha: algo deu errado. A mensagem também aparece no painel. Veja a parte 4.</small></div>
-  </div>
+  <div class="dica">Para subir uma guia só, use o <b>📎</b> na linha dela. Se o BB deixar, o script já pega o PDF sozinho e sobe na hora, e a linha fica <b>✔ Guia salva no SharePoint</b> sem você baixar nada.</div>
 </section>
 
 <!-- ============================== 4 ============================== -->
-<section id="problemas">
-  <h2><span class="n">4</span>Quando algo dá errado</h2>
-  <p class="quando">O que cada mensagem quer dizer e o que fazer.</p>
-
-  <details><summary>"A guia foi gerada, mas não consegui pegar o PDF"</summary>
-    <p>A guia existe no BB, mas o PDF não chegou ao painel. Na janela da guia, clique no ícone <b>⬇</b> para baixar. No painel, clique no <b>📎</b> da linha e escolha o arquivo. Ele sobe com o nome certo.</p>
-    <p><b>Não emita de novo</b>, porque isso gera uma segunda guia. O painel pede confirmação se você tentar.</p></details>
-  <details><summary>"A guia foi gerada e baixada no computador, mas não subiu"</summary>
-    <p>O SharePoint recusou o envio (sem internet, sessão vencida, arquivo com o mesmo nome etc.). A guia está na pasta <b>Downloads</b>. Use o <b>📎</b> da linha para subir.</p></details>
-  <details><summary>"O BB não aceitou o ID"</summary>
-    <p>O script tenta uma segunda vez, porque o captcha pode ter vencido. Se der erro de novo: confira a <b>Justiça</b> da linha, abra a guia mãe e confira o número depois de <b>ID</b> (18 dígitos, começa com 08). Corrija na coluna <b>ID da guia mãe</b> e emita de novo.</p></details>
+<section>
+  <h2><span class="n">4</span>Dúvidas e problemas</h2>
+  <details><summary>Cliquei em "▶ Preencher BB" e ele pediu para colar uma lista</summary>
+    <p>A aba do BB não foi aberta pelo painel (ou o painel foi fechado). Volte ao SharePoint, clique em <b>📋 Copiar lista</b> no painel e cole na caixa que o BB mostrou.</p></details>
+  <details><summary>"Guia mãe da CAIXA – fazer à mão"</summary>
+    <p>A guia mãe desse processo é da Caixa Econômica, não do BB. Essa guia continua manual.</p></details>
   <details><summary>"ID não encontrado na guia mãe"</summary>
-    <p>A guia mãe é uma imagem escaneada ou tem outro formato. Abra o PDF, copie o número depois de <b>ID</b>, cole na coluna <b>ID da guia mãe</b> e emita de novo.</p></details>
+    <p>A guia mãe é escaneada ou tem outro formato. Abra o PDF, copie o número depois de <b>ID</b> (18 dígitos, começa com 08), cole na coluna <b>ID da guia mãe</b> e emita de novo.</p></details>
   <details><summary>"sem guia mãe"</summary>
-    <p>A pasta do processo não tem um PDF que começa com <code>GUIA</code> (ex.: pagamento por conta corrente). A linha fica desativada. Se a guia mãe existir com outro nome, renomeie para começar com <code>GUIA - </code>.</p></details>
-  <details><summary>"A aba do BB não respondeu (foi fechada?)"</summary>
-    <p>A aba do BB foi fechada no meio da fila ou o site não abriu. Clique em <b>▶ Emitir selecionadas</b> de novo: ele reabre a aba e continua das que faltam.</p></details>
-  <details><summary>"O processo desta tela não é o …"</summary>
-    <p>Trava de segurança: o ID levou a outro processo. <b>Nada foi gerado.</b> Confira se a guia mãe da pasta é mesmo desse processo.</p></details>
+    <p>A pasta do processo não tem um PDF que começa com <code>GUIA</code>. Se a guia mãe existir com outro nome, renomeie para começar com <code>GUIA - </code>.</p></details>
+  <details><summary>"O BB não aceitou o ID"</summary>
+    <p>Na primeira vez ele deixa tentar de novo, porque o captcha pode ter vencido. Se repetir, confira a <b>Justiça</b> e o <b>ID</b> na linha do painel e emita de novo.</p></details>
+  <details><summary>"O processo da tela não é o …"</summary>
+    <p>Trava de segurança: o ID levou a outro processo. <b>Nada foi gerado.</b> Confira se a guia mãe da pasta é desse processo.</p></details>
   <details><summary>A janela da guia não abriu ao clicar em Gerar</summary>
-    <p>O navegador bloqueou o pop-up. Veja o ícone de pop-up bloqueado na barra de endereço, permita para <code>www63.bb.com.br</code> (passo 4 da instalação) e confira no BB se a guia foi gerada antes de tentar de novo.</p></details>
-  <details><summary>O botão 🏦 Guias BB não aparece</summary>
-    <p>Aperte F5. Confira se o Tampermonkey está ligado e se <b>Permitir scripts do usuário</b> está ativado (passo 2 da instalação).</p></details>
-  <details><summary>Usei o site do BB na mão e o script não mexeu</summary>
-    <p>Está certo. O script só age na aba do BB aberta pelo painel. As abas que você abre por conta própria ficam do jeito normal.</p></details>
+    <p>O navegador bloqueou o pop-up. Permita pop-ups do site do BB (parte 1, passo c) e confira no BB se a guia foi gerada antes de emitir de novo. O painel avisa se você tentar emitir de novo uma guia que já foi gerada.</p></details>
+  <details><summary>Atualizei a página do BB e a fila sumiu</summary>
+    <p>Clique em <b>▶ Preencher BB</b> de novo. As guias já geradas ficam marcadas no painel do SharePoint. Desmarque essas e emita de novo só as que faltam.</p></details>
 </section>
 
 <!-- ============================== 5 ============================== -->
-<section id="regras">
+<section>
   <h2><span class="n">5</span>Regras e travas de segurança</h2>
   <div class="seguro">
     <ul style="margin:0;padding-left:20px">
-      <li><b>Pendente</b> = PD que não tem nenhum arquivo "Guia" da <b>mesma competência</b> nas pastas de ano do processo. PDs anuladas/canceladas são ignoradas.</li>
-      <li>Logo antes de emitir cada guia, o script <b>confere de novo</b> no SharePoint. Se um colega já subiu a guia, ele pula.</li>
-      <li>No formulário do BB, ele confere se o <b>processo</b> é o mesmo da PD. Se não for, para sem gerar.</li>
-      <li>Antes de salvar, ele confere se o PDF da guia tem o <b>processo e o valor</b> da PD.</li>
-      <li>Nunca sobrescreve arquivo no SharePoint.</li>
-      <li>O captcha é sempre resolvido por você. O clique em <b>Gerar</b> também é seu, a não ser que você ligue a opção automática.</li>
+      <li><b>Pendente</b> = PD sem nenhum arquivo "Guia" da <b>mesma competência</b> nas pastas de ano do processo. PDs anuladas ou canceladas são ignoradas.</li>
+      <li>Logo antes de emitir, o painel <b>confere de novo</b> no SharePoint. Se um colega já subiu a guia, ele pula.</li>
+      <li>No formulário do BB, confere se o <b>processo</b> é o mesmo da PD. Se não for, não preenche.</li>
+      <li>O captcha e o clique em <b>Gerar</b> são sempre seus.</li>
+      <li>Nunca sobrescreve arquivo no SharePoint. A lista só é entregue para o site do BB.</li>
     </ul>
   </div>
-  <div class="atencao"><b>Fora do automático (fazer à mão):</b> PDs com mais de um vínculo no mesmo mês ("Vinc. 1", "Vinc. 2") e guias da CAIXA.</div>
+  <div class="atencao"><b>Fora do automático (fazer à mão):</b> guias da CAIXA e PDs com mais de um vínculo no mesmo mês ("Vinc. 1", "Vinc. 2").</div>
 </section>
 
 </div>
 
 <footer><div>Feito por <b>Matheus André dos Santos Mendonça</b><br>ID 51612119</div></footer>
+<script>
+/* Monta os botoes (favoritos) a partir dos arquivos sharepoint.js e bb.js deste site */
+document.querySelectorAll('a.bm[data-src]').forEach(function (a) {
+  a.style.opacity = '.5';
+  a.addEventListener('click', function (e) { e.preventDefault(); alert('Não clique aqui: arraste este botão para a barra de favoritos.'); });
+  fetch(a.dataset.src, { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (c) {
+    c = c.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
+    a.href = 'javascript:' + encodeURIComponent(c);
+    a.style.opacity = '';
+  });
+});
+</script>
 </body>
 </html>

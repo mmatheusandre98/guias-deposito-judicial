@@ -1,44 +1,47 @@
 # Tutorial – Guias de Depósito Judicial (BB → SharePoint)
 
-A versão completa, com figuras, está na página do projeto (`index.html`, publicada no GitHub Pages).
+A versão completa, com figuras, está na página do projeto (`index.html`, publicada no GitHub Pages). Não instala nenhum programa: são 2 botões na barra de favoritos.
 
 ## 1. Instalar (uma vez só)
 
-1. Instale a extensão **Tampermonkey** no Chrome ou no Edge.
-2. Abra `chrome://extensions` (ou `edge://extensions`), clique em **Detalhes** no Tampermonkey e ligue **Permitir scripts do usuário**. Se a opção não aparecer, ligue o **Modo do desenvolvedor**.
-3. Abra `guias-deposito.user.js` pela página do projeto e clique em **Instalar**.
-4. Libere os pop-ups em `https://rioprevidenciarjgovbr.sharepoint.com` e em `https://www63.bb.com.br` (cadeado → Configurações do site → Pop-ups e redirecionamentos → Permitir).
-5. Abra o SharePoint RP Pag. O botão **🏦 Guias BB** aparece no canto inferior direito.
+1. Mostre a barra de favoritos: `Ctrl` + `Shift` + `B`.
+2. Na página do projeto, **arraste** os botões **🏦 Guias BB** e **▶ Preencher BB** para a barra de favoritos. Não clique neles lá.
+3. Na primeira vez que aparecer "pop-up bloqueado" no SharePoint e no site do BB, escolha **Sempre permitir**.
 
 ## 2. Emitir
 
-1. Clique em **🏦 Guias BB** → **🔎 Buscar PDs sem guia** (cerca de 30 s).
-2. Escolha a **Competência** e confira a coluna **Justiça**.
-3. Marque as PDs e clique em **▶ Emitir selecionadas**.
-4. Na aba do BB, faixa **amarela**: resolva o captcha.
-5. Faixa **verde**: confira o valor e clique em **Gerar** (contornado em amarelo).
-6. A guia é conferida (processo e valor), salva na pasta do ano ao lado da PD como `… - Guia.pdf` e baixada em Downloads. Depois o script passa para a próxima PD.
+1. No SharePoint RP Pag, clique em **🏦 Guias BB** → **🔎 Buscar PDs sem guia** (cerca de 30 s).
+2. Escolha a **Competência**, confira a coluna **Justiça**, marque as PDs e clique em **▶ Emitir selecionadas**. Abre uma aba do BB.
+3. Na aba do BB, clique em **▶ Preencher BB**.
+4. Para cada guia: faixa **amarela** → marque "Não sou um robô"; faixa **verde** → confira e clique em **Gerar**; na janela que abrir, clique em ⬇ para **baixar o PDF**.
 
-## 3. Se algo der errado
+## 3. Subir no SharePoint
+
+1. No painel, clique em **📥 Subir guias baixadas** e escolha (ou arraste) os PDFs baixados.
+2. Confira para qual PD cada guia vai ("confira" = foi pela ordem de geração) e clique em **⬆ Enviar**.
+3. Cada guia vai para a pasta do ano da PD como `… - Guia.pdf` (ou `… - Guia (RP).pdf`).
+
+Para uma guia só, use o 📎 da linha.
+
+## 4. Se algo der errado
 
 | Mensagem | O que fazer |
 |---|---|
-| A guia foi gerada, mas não consegui pegar o PDF | Baixe na janela do BB (⬇) e use o 📎 da linha. Não emita de novo. |
-| Foi gerada e baixada, mas não subiu | O arquivo está em Downloads. Use o 📎 da linha. |
-| O BB não aceitou o ID | Confira a Justiça e o ID (18 dígitos depois de "ID" na guia mãe). Corrija na coluna e emita de novo. |
-| ID não encontrado na guia mãe | Digite o ID na coluna e emita de novo. |
+| O BB pediu para colar uma lista | No painel do SharePoint, clique em **📋 Copiar lista** e cole. |
+| Guia mãe da CAIXA – fazer à mão | Guia da Caixa: continua manual. |
+| ID não encontrado na guia mãe | Digite o ID (18 dígitos depois de "ID" na guia mãe) na coluna e emita de novo. |
 | sem guia mãe | A pasta do processo não tem PDF começando com `GUIA`. |
-| A aba do BB não respondeu | Clique em Emitir de novo. |
-| O processo desta tela não é o … | Trava de segurança. Nada foi gerado. Confira a guia mãe. |
+| O BB não aceitou o ID | Confira a Justiça e o ID e emita de novo. |
+| O processo da tela não é o … | Trava de segurança. Nada foi gerado. Confira a guia mãe. |
 
-## 4. Travas
+## 5. Travas
 
 - Pendente = PD sem arquivo "Guia" da mesma competência no processo.
-- Antes de cada guia, confere de novo no SharePoint (pula se um colega já subiu).
-- Confere o processo na tela do BB e o processo/valor no PDF gerado.
+- Antes de emitir, confere de novo no SharePoint (pula se um colega já subiu).
+- Confere o processo na tela do BB antes de preencher.
+- Captcha e Gerar sempre ficam com você.
 - Nunca sobrescreve arquivo no SharePoint.
-- Captcha e clique em Gerar sempre ficam com você (o Gerar automático é opcional).
-- Fora do automático: PDs com "Vinc. 1/Vinc. 2" no mesmo mês e guias da CAIXA.
+- Fora do automático: guias da CAIXA e PDs com "Vinc. 1/Vinc. 2" no mesmo mês.
 
 ---
 Feito por Matheus André dos Santos Mendonça – ID 51612119

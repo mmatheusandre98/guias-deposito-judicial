@@ -1,14 +1,10 @@
 # Guias de Depósito Judicial
 
-Script do Tampermonkey que:
+Dois botões de favoritos (sem extensão e sem instalar programa):
 
-1. acha no SharePoint RP Pag (pasta `RP PENSÃO`) as PDs que ainda não têm guia da mesma competência;
-2. lê o ID e o tipo de justiça na guia mãe da pasta do processo;
-3. emite a "Nova parcela de primeiro depósito" no site de Depósito Judicial do Banco do Brasil (o captcha e o clique em Gerar ficam com a pessoa);
-4. confere o PDF gerado (processo e valor) e sobe `… - Guia.pdf` na pasta do ano, ao lado da PD.
+- `sharepoint.js` – **🏦 Guias BB** (roda no SharePoint RP Pag): acha as PDs sem guia da mesma competência (pasta `RP PENSÃO`), lê o ID e o tipo de justiça na guia mãe, abre a aba do BB com a lista e sobe as guias baixadas na pasta do ano, ao lado da PD, como `… - Guia.pdf`.
+- `bb.js` – **▶ Preencher BB** (roda na aba do Depósito Judicial do BB): emite a "Nova parcela de primeiro depósito" de cada item da lista, dentro de um quadro na própria página. O captcha e o clique em Gerar ficam com a pessoa.
 
-- `index.html`: página de instalação e tutorial (GitHub Pages)
-- `TUTORIAL.md`: tutorial resumido
-- `guias-deposito.user.js`: o script (roda no SharePoint, em `www63.bb.com.br` e na janela da guia em `depositojudicial.apps.bb.com.br`)
+Página de instalação e tutorial (GitHub Pages): `index.html`. Tutorial resumido: `TUTORIAL.md`.
 
 Feito por Matheus André dos Santos Mendonça – ID 51612119

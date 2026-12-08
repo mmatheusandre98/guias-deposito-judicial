@@ -1,0 +1,497 @@
+// Guias de Deposito Judicial - botao do SharePoint ("Guias BB")
+// 1. Acha as PDs sem guia (pasta base, padrao RP PENSAO) e le o ID / tipo de justica na guia mae.
+// 2. Abre a aba do BB; o botao "Preencher BB" (na aba do BB) pede a fila para este painel.
+// 3. Recebe o andamento e, se der, o PDF da guia; tambem sobe as guias baixadas, com o nome certo.
+// Nunca sobrescreve arquivo no SharePoint.
+(function () {
+  var HOST = 'rioprevidenciarjgovbr.sharepoint.com';
+  var BB_ORIGEM = 'https://www63.bb.com.br';
+  var BB_INICIO = BB_ORIGEM + '/portalbb/djo/id/IdDeposito,802,0,0,2,0,1.bbx';
+  var SITE = '/sites/RPPag';
+  var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
+  var VERSAO = '2.0.0';
+  if (location.hostname !== HOST) {
+    alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
+    return;
+  }
+  if (window.__gdjSP) { window.__gdjSP.abrir(); return; }
+
+  // ---------- utilidades ----------
+  function $(id) { return document.getElementById(id); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function digitos(s) { return String(s || '').replace(/\D/g, ''); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function lerLS(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function gravarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function cfg() {
+    var c = lerLS('gdj_cfg', {}) || {};
+    return { base: c.base || BASE_PADRAO, acento: c.acento === true };
+  }
+  function ehPdf(u8) { return u8 && u8.length > 4 && String.fromCharCode(u8[0], u8[1], u8[2], u8[3], u8[4]) === '%PDF-'; }
+  function encPath(s) { return String(s).replace(/'/g, "''").replace(/%/g, '%25').replace(/#/g, '%23').replace(/\?/g, '%3F'); }
+
+  // Texto de PDFs simples (como as guias do BB): descompacta os conteudos e junta os textos (...)
+  function a85(s) {
+    s = s.replace(/\s/g, '').replace(/^<~/, '').replace(/~>[\s\S]*$/, '');
+    var r = [], g = [], n;
+    for (var i = 0; i < s.length; i++) {
+      if (s[i] === 'z' && !g.length) { r.push(0, 0, 0, 0); continue; }
+      g.push(s.charCodeAt(i) - 33);
+      if (g.length === 5) { n = (((g[0] * 85 + g[1]) * 85 + g[2]) * 85 + g[3]) * 85 + g[4]; r.push(n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255); g = []; }
+    }
+    if (g.length) { var k = g.length; while (g.length < 5) g.push(84); n = (((g[0] * 85 + g[1]) * 85 + g[2]) * 85 + g[3]) * 85 + g[4]; r.push.apply(r, [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255].slice(0, k - 1)); }
+    return new Uint8Array(r);
+  }
+  function u8str(u8) { var s = ''; for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return s; }
+  // descompacta com o descompactador do proprio navegador (aproveita o que sair mesmo se o fim vier com sobra)
+  async function inflar(u8) {
+    var ds = new DecompressionStream('deflate'), w = ds.writable.getWriter(), r = ds.readable.getReader(), partes = [], tam = 0;
+    w.write(u8).catch(function () {}); w.close().catch(function () {});
+    try { while (true) { var x = await r.read(); if (x.done) break; partes.push(x.value); tam += x.value.length; } } catch (e) {}
+    var out = new Uint8Array(tam), p = 0;
+    partes.forEach(function (c) { out.set(c, p); p += c.length; });
+    return out;
+  }
+  async function textoPdf(u8) {
+    var bin = u8str(u8), out = [], pos = 0;
+    while (true) {
+      var s = bin.indexOf('stream', pos); if (s < 0) break;
+      if (bin.slice(s - 3, s) === 'end') { pos = s + 6; continue; }
+      var ini = s + 6; if (bin[ini] === '\r') ini++; if (bin[ini] === '\n') ini++;
+      var fim = bin.indexOf('endstream', ini); if (fim < 0) break;
+      var dic = bin.slice(Math.max(0, bin.lastIndexOf('obj', s)), s);
+      pos = fim + 9;
+      if (/\/Subtype\s*\/Image|\/FontFile|\/Length1/.test(dic)) continue;
+      var dados = u8.subarray(ini, fim), txt;
+      if (/ASCII85Decode/.test(dic)) dados = a85(bin.slice(ini, fim));
+      txt = /FlateDecode/.test(dic) ? u8str(await inflar(dados)) : u8str(dados);
+      var re = /\((?:\\[\s\S]|[^\\)])*\)/g, m, linha = [];
+      while ((m = re.exec(txt))) {
+        linha.push(m[0].slice(1, -1).replace(/\\([0-7]{1,3}|[\s\S])/g, function (x, c) {
+          if (/^[0-7]/.test(c)) return String.fromCharCode(parseInt(c, 8));
+          return { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' }[c] || c;
+        }));
+      }
+      out.push(linha.join(' '));
+    }
+    return out.join('\n');
+  }
+
+  // ---------- REST do SharePoint (usa o login que ja esta aberto) ----------
+  var H = { Accept: 'application/json;odata=nometadata' };
+  async function api(url) {
+    for (var t = 0; t < 4; t++) {
+      var r = await fetch(SITE + '/_api/' + url, { headers: H, credentials: 'include' });
+      if (r.ok) return r.json();
+      if (r.status === 429 || r.status === 503) { await sleep(2000 * (t + 1)); continue; }
+      throw new Error('SharePoint respondeu ' + r.status);
+    }
+    throw new Error('SharePoint ocupado, tente de novo');
+  }
+  async function filhos(id) {
+    var j = await api("web/GetFolderById('" + id + "')?$expand=Folders,Files&$select=Folders/Name,Folders/UniqueId,Files/Name,Files/UniqueId");
+    return { pastas: j.Folders || [], arqs: j.Files || [] };
+  }
+  async function arquivosDe(id) { return (await api("web/GetFolderById('" + id + "')/Files?$select=Name,UniqueId&$top=5000")).value; }
+  async function baixarArquivo(id) {
+    var r = await fetch(SITE + "/_api/web/GetFileById('" + id + "')/$value", { credentials: 'include' });
+    if (!r.ok) throw new Error('download ' + r.status);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  async function subir(pastaId, nome, bytes) {
+    var rd = await fetch(SITE + '/_api/contextinfo', { method: 'POST', headers: H, credentials: 'include' });
+    var dig = (await rd.json()).FormDigestValue;
+    var url = SITE + "/_api/web/GetFolderById('" + pastaId + "')/Files/AddUsingPath(decodedurl='" + encodeURIComponent(nome.replace(/'/g, "''")) + "',overwrite=false)";
+    var r = await fetch(url, { method: 'POST', headers: { Accept: H.Accept, 'X-RequestDigest': dig }, body: bytes, credentials: 'include' });
+    if (!r.ok) {
+      var t = await r.text();
+      if (/exist|já existe/i.test(t)) throw new Error('já existe um arquivo com esse nome na pasta');
+      throw new Error('upload ' + r.status);
+    }
+  }
+  function emParalelo(fila, n, tarefa) {
+    return new Promise(function (resolve, reject) {
+      var ativos = 0, falhou = false;
+      function puxa() {
+        if (falhou) return;
+        if (!fila.length && !ativos) return resolve();
+        while (fila.length && ativos < n) {
+          ativos++;
+          (function (item) {
+            Promise.resolve().then(function () { return tarefa(item); }).then(function () { ativos--; puxa(); }, function (e) { falhou = true; reject(e); });
+          })(fila.shift());
+        }
+      }
+      puxa();
+    });
+  }
+
+  // ---------- leitura dos nomes ----------
+  var RE_PROC = /(\d{7})\s*[-.]\s*(\d{2})\.(\d{4})[.\-](\d)\.(\d{1,2})\.(\d{4})/;
+  function cauda(nome) {
+    var sem = nome.replace(/(\s*,?\s*\([^()]{0,6}\))+\s*(\.pdf)$/i, '$2');
+    var i = sem.lastIndexOf(')');
+    return i >= 0 ? sem.slice(i + 1) : sem;
+  }
+  function competencia(nome) {
+    var m = /(\d{2})\s*[-\/]?\s*(\d{4})\s*-?\s*(?:R\$\s*)+([\d.]+,\d{2})/.exec(cauda(nome));
+    return m ? { mm: m[1], aaaa: m[2], valor: m[3] } : null;
+  }
+  function ehPD(nome) { return /\d{4}PD\d{5}/i.test(cauda(nome)) && !/anulad|cancelad/i.test(nome) && /\.pdf$/i.test(nome); }
+  function ehGuia(nome) { return /guia/i.test(cauda(nome)); }
+  function nomeGuia(pd) {
+    return pd.replace(/\s*-?\s*\d{4}PD\d{5}[^.()]*?(\s*\(RP\))?\s*\.pdf$/i, function (m, rp) { return ' - Guia' + (rp ? ' (RP)' : '') + '.pdf'; });
+  }
+  function tipoPorProcesso(proc) {
+    var m = RE_PROC.exec(proc || ''); if (!m) return '';
+    return m[4] === '5' ? 'T' : m[4] === '8' ? 'E' : m[4] === '4' ? 'F' : '';
+  }
+  function obs(c) {
+    return (cfg().acento ? 'Retenção na Folha de Pagto competência ' : 'Retencao na Folha de Pagto competencia ') + c.mm + ' ' + c.aaaa;
+  }
+  async function lerMae(fileId) {
+    var cache = lerLS('gdj_ids', {}) || {};
+    if (cache[fileId] && cache[fileId].id) return cache[fileId];
+    var txt = await textoPdf(await baixarArquivo(fileId));
+    var m = /\bID(?:\s*Nr\.?)?\s*:?\s*(\d{15,19})\b/i.exec(txt);
+    var caixa = /\b104-0\b|CAIXA ECON/i.test(txt) && !m;
+    var tipo = /TRIBUNAL REGIONAL DO TRABALHO|TRT\s+\d|JUSTI[ÇC]A DO TRABALHO|VARA DO TRABALHO/i.test(txt) ? 'T'
+      : /JUSTI[ÇC]A FEDERAL|TRIBUNAL REGIONAL FEDERAL|\bTRF\b|SE[ÇC][ÃA]O JUDICI[ÁA]RIA/i.test(txt) ? 'F'
+      : /TRIBUNAL DE JUSTI[ÇC]A|JUSTI[ÇC]A DO ESTADO/i.test(txt) ? 'E' : '';
+    var res = { id: m ? m[1] : '', tipo: tipo, caixa: caixa };
+    if (res.id) { cache[fileId] = res; gravarLS('gdj_ids', cache); }
+    return res;
+  }
+
+  // ---------- painel ----------
+  var linhas = [], fila = null, preparando = false;
+  var css = '#gdj_ov{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:13px Segoe UI,Arial,sans-serif;color:#222}' +
+    '#gdj_box{background:#fff;border-radius:8px;width:1100px;max-width:96vw;height:90vh;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.4);overflow:hidden}' +
+    '#gdj_head{padding:12px 14px;background:#0b5cad;color:#fff;display:flex;align-items:center;gap:10px}#gdj_head b{flex:1;font-size:15px}' +
+    '#gdj_head button{background:#fff;color:#0b5cad;border:0;border-radius:4px;padding:4px 10px;cursor:pointer}' +
+    '#gdj_bar{padding:10px 14px;border-bottom:1px solid #eee;display:flex;gap:10px;align-items:center;flex-wrap:wrap}' +
+    '#gdj_bar select,#gdj_bar input[type=text]{padding:5px;border:1px solid #bbb;border-radius:4px}' +
+    '#gdj_body{flex:1;overflow:auto;padding:0 14px}' +
+    '#gdj_tab{width:100%;border-collapse:collapse}#gdj_tab th{position:sticky;top:0;background:#f4f7fb;text-align:left;padding:7px 5px;border-bottom:1px solid #d9e3ef;z-index:1}' +
+    '#gdj_tab td{border-bottom:1px solid #eee;padding:6px 5px;vertical-align:middle}#gdj_tab tr.off td{color:#999}' +
+    '#gdj_tab input.id{width:150px;font:12px Consolas,monospace;padding:3px;border:1px solid #ccc;border-radius:3px}' +
+    '.gdj_ok{color:#107c10;font-weight:600}.gdj_er{color:#a4262c;font-weight:600}.gdj_an{color:#8a6d00;font-weight:600}' +
+    '#gdj_foot{padding:10px 14px;border-top:1px solid #eee;display:flex;gap:8px;align-items:center;flex-wrap:wrap}#gdj_foot span{flex:1;color:#555;min-width:200px}' +
+    '.gdj_btn{padding:7px 14px;border-radius:4px;border:1px solid #0b5cad;background:#0b5cad;color:#fff;cursor:pointer}.gdj_btn.sec{background:#fff;color:#0b5cad}.gdj_btn:disabled{opacity:.5;cursor:default}' +
+    '.gdj_clip{cursor:pointer;border:0;background:none;font-size:15px}' +
+    '#gdj_cfg{display:none;padding:10px 14px;background:#f8fafc;border-bottom:1px solid #eee;line-height:2}#gdj_cfg input[type=text]{width:100%}' +
+    '#gdj_drop{display:none;margin:10px 0;border:2px dashed #0b5cad;border-radius:8px;padding:18px;text-align:center;color:#0b5cad;cursor:pointer}#gdj_drop.over{background:#e8f1fb}' +
+    '#gdj_up{width:100%;border-collapse:collapse;margin-bottom:10px}#gdj_up td,#gdj_up th{border-bottom:1px solid #eee;padding:5px;text-align:left}#gdj_up select{max-width:520px}';
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  var ov = document.createElement('div'); ov.id = 'gdj_ov';
+  ov.innerHTML = '<div id="gdj_box"><div id="gdj_head"><b>Guias de depósito judicial – BB (v' + VERSAO + ')</b>' +
+    '<button id="gdj_btnCfg">⚙ Opções</button><button id="gdj_fechar">Fechar</button></div>' +
+    '<div id="gdj_cfg">Pasta onde procurar:<br><input type="text" id="gdj_base"><br>' +
+    '<label><input type="checkbox" id="gdj_acento"> Observação com acento ("Retenção … competência")</label></div>' +
+    '<div id="gdj_bar"><button class="gdj_btn" id="gdj_buscar">🔎 Buscar PDs sem guia</button>' +
+    'Competência: <select id="gdj_comp"><option value="">—</option></select>' +
+    '<input type="text" id="gdj_filtro" placeholder="Filtrar por nome ou processo" style="width:220px">' +
+    '<label><input type="checkbox" id="gdj_todos"> marcar todas</label>' +
+    '<button class="gdj_btn sec" id="gdj_subirBtn">📥 Subir guias baixadas</button></div>' +
+    '<div id="gdj_body"><div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do BB<br>ou arraste os arquivos para cá</div>' +
+    '<div id="gdj_upArea"></div><div id="gdj_lista"><p style="color:#666;padding:20px 0">Clique em <b>Buscar PDs sem guia</b>. A busca lê todas as pastas de processo (leva uns 30 segundos).</p></div></div>' +
+    '<div id="gdj_foot"><span id="gdj_info"></span>' +
+    '<button class="gdj_btn sec" id="gdj_copiar" disabled title="Use se a aba do BB não receber a lista sozinha">📋 Copiar lista</button>' +
+    '<button class="gdj_btn" id="gdj_emitir" disabled>▶ Emitir selecionadas</button></div></div>' +
+    '<input type="file" id="gdj_arq" multiple accept=".pdf,application/pdf" style="display:none">';
+  document.body.appendChild(ov);
+  var c0 = cfg();
+  $('gdj_base').value = c0.base; $('gdj_acento').checked = c0.acento;
+  $('gdj_base').onchange = $('gdj_acento').onchange = function () {
+    gravarLS('gdj_cfg', { base: $('gdj_base').value.trim() || BASE_PADRAO, acento: $('gdj_acento').checked });
+  };
+  $('gdj_btnCfg').onclick = function () { var e = $('gdj_cfg'); e.style.display = e.style.display === 'block' ? 'none' : 'block'; };
+  $('gdj_fechar').onclick = function () { ov.style.display = 'none'; };
+  $('gdj_buscar').onclick = buscar;
+  $('gdj_comp').onchange = desenhar;
+  $('gdj_filtro').oninput = desenhar;
+  $('gdj_todos').onchange = function () { visiveis().forEach(function (l) { if (l.podeEmitir()) l.sel = $('gdj_todos').checked; }); desenhar(); };
+  $('gdj_emitir').onclick = emitir;
+  $('gdj_copiar').onclick = copiarLista;
+  $('gdj_subirBtn').onclick = function () { var d = $('gdj_drop'); d.style.display = d.style.display === 'block' ? 'none' : 'block'; };
+  $('gdj_drop').onclick = function () { $('gdj_arq').click(); };
+  $('gdj_arq').onchange = function () { receberArquivos(this.files); this.value = ''; };
+  ['dragover', 'dragenter'].forEach(function (ev) { $('gdj_drop').addEventListener(ev, function (e) { e.preventDefault(); this.classList.add('over'); }); });
+  $('gdj_drop').addEventListener('dragleave', function () { this.classList.remove('over'); });
+  $('gdj_drop').addEventListener('drop', function (e) { e.preventDefault(); this.classList.remove('over'); receberArquivos(e.dataTransfer.files); });
+  window.__gdjSP = { abrir: function () { ov.style.display = 'flex'; } };
+
+  function info(t) { $('gdj_info').textContent = t; }
+
+  // ---------- busca ----------
+  async function buscar() {
+    var base = cfg().base;
+    $('gdj_buscar').disabled = true;
+    $('gdj_lista').innerHTML = '<p style="padding:20px 0">Lendo as pastas…</p>';
+    linhas = [];
+    try {
+      var raiz = await api("web/GetFolderByServerRelativePath(decodedurl='" + encPath(base) + "')?$select=UniqueId");
+      var filaP = [{ id: raiz.UniqueId, nome: base.split('/').pop() }], casos = [], lidas = 0;
+      await emParalelo(filaP, 8, async function (f) {
+        var c = await filhos(f.id); lidas++;
+        info('Pastas lidas: ' + lidas + ' – processos achados: ' + casos.length);
+        var anos = c.pastas.filter(function (p) { return /^\d{4}$/.test(p.Name); });
+        if (anos.length) casos.push({ nome: f.nome, id: f.id, arqs: c.arqs, anos: anos });
+        c.pastas.forEach(function (p) { if (!/^\d{4}$/.test(p.Name)) filaP.push({ id: p.UniqueId, nome: p.Name }); });
+      });
+      var anosF = [];
+      casos.forEach(function (c) { c.anos.forEach(function (a) { anosF.push(a); }); });
+      var n = 0, total = anosF.length;
+      await emParalelo(anosF, 8, async function (a) { a.arqs = await arquivosDe(a.UniqueId); info('Pastas de ano lidas: ' + (++n) + ' de ' + total); });
+      casos.forEach(montarPendencias);
+      linhas.sort(function (a, b) { return (b.comp.aaaa + b.comp.mm).localeCompare(a.comp.aaaa + a.comp.mm) || a.titulo.localeCompare(b.titulo); });
+      preencheCompetencias();
+      desenhar();
+      info(linhas.length + (linhas.length === 1 ? ' PD sem guia' : ' PDs sem guia') + ' em ' + casos.length + (casos.length === 1 ? ' processo.' : ' processos.'));
+    } catch (e) {
+      $('gdj_lista').innerHTML = '<p class="gdj_er" style="padding:20px 0">Erro na busca: ' + esc(e.message) + '</p>';
+    }
+    $('gdj_buscar').disabled = false;
+  }
+
+  function montarPendencias(c) {
+    var procCaso = (RE_PROC.exec(c.nome) || [])[0] || '';
+    var maes = c.arqs.filter(function (a) { return /^guia\b/i.test(a.Name) && /\.pdf$/i.test(a.Name) && !/comprovante/i.test(a.Name); });
+    maes.sort(function (x, y) { return (digitos(y.Name).indexOf(digitos(procCaso)) >= 0) - (digitos(x.Name).indexOf(digitos(procCaso)) >= 0); });
+    var mae = maes[0], todos = [], guias = {};
+    c.anos.forEach(function (a) { (a.arqs || []).forEach(function (f) { todos.push({ f: f, ano: a }); }); });
+    todos.forEach(function (x) { if (ehGuia(x.f.Name)) { var k = competencia(x.f.Name); if (k) guias[k.mm + k.aaaa] = 1; } });
+    todos.forEach(function (x) {
+      if (!ehPD(x.f.Name)) return;
+      var k = competencia(x.f.Name);
+      if (!k || guias[k.mm + k.aaaa]) return;
+      var proc = procCaso || ((RE_PROC.exec(x.f.Name) || [])[0] || '');
+      var mp = RE_PROC.exec(x.f.Name);
+      var pessoa = (mp ? x.f.Name.slice(0, mp.index) : x.f.Name.split(' - ')[0]).replace(/[\s\-–]+$/, '').trim();
+      linhas.push({
+        chave: x.f.UniqueId, titulo: pessoa, proc: proc, comp: k, valor: k.valor,
+        pd: x.f.Name, guia: nomeGuia(x.f.Name), anoId: x.ano.UniqueId, caso: c,
+        maeId: mae ? mae.UniqueId : '', idMae: '', tipo: tipoPorProcesso(proc), tipoManual: false,
+        gerada: false, sel: false, st: '', stc: '',
+        podeEmitir: function () { return !!this.maeId && this.stc !== 'ok'; }
+      });
+    });
+  }
+
+  function preencheCompetencias() {
+    var cont = {};
+    linhas.forEach(function (l) { var k = l.comp.mm + '/' + l.comp.aaaa; cont[k] = (cont[k] || 0) + 1; });
+    var ks = Object.keys(cont).sort(function (a, b) { return (b.slice(3) + b.slice(0, 2)).localeCompare(a.slice(3) + a.slice(0, 2)); });
+    $('gdj_comp').innerHTML = '<option value="">Todas (' + linhas.length + ')</option>' + ks.map(function (k) { return '<option value="' + k + '">' + k + ' (' + cont[k] + ')</option>'; }).join('');
+    if (ks.length) $('gdj_comp').value = ks[0];
+  }
+  function visiveis() {
+    var comp = $('gdj_comp').value, f = $('gdj_filtro').value.trim().toLowerCase();
+    return linhas.filter(function (l) {
+      if (comp && comp !== l.comp.mm + '/' + l.comp.aaaa) return false;
+      if (f && (l.titulo + ' ' + l.proc + ' ' + l.pd).toLowerCase().indexOf(f) < 0) return false;
+      return true;
+    });
+  }
+  var TIPOS = { E: 'Estadual', T: 'Trabalhista', F: 'Federal' };
+  function desenhar() {
+    if (!linhas.length) { $('gdj_lista').innerHTML = '<p style="padding:20px 0">Nenhuma PD sem guia encontrada.</p>'; atualizaBotoes(); return; }
+    var h = '<table id="gdj_tab"><tr><th></th><th>Nome / processo</th><th>Comp.</th><th>Valor</th><th>Justiça</th><th>ID da guia mãe</th><th>Situação</th><th></th></tr>';
+    visiveis().forEach(function (l) {
+      var off = !l.maeId;
+      h += '<tr class="' + (off ? 'off' : '') + '" data-k="' + l.chave + '">' +
+        '<td><input type="checkbox" class="sel" ' + (l.sel ? 'checked' : '') + (l.podeEmitir() && !preparando ? '' : ' disabled') + '></td>' +
+        '<td title="' + esc(l.pd) + '"><b>' + esc(l.titulo) + '</b><br><small>' + esc(l.proc) + '</small></td>' +
+        '<td>' + l.comp.mm + '/' + l.comp.aaaa + '</td><td style="white-space:nowrap">R$ ' + esc(l.valor) + '</td>' +
+        '<td><select class="tipo"><option value="">?</option>' + ['E', 'T', 'F'].map(function (t) { return '<option value="' + t + '"' + (l.tipo === t ? ' selected' : '') + '>' + TIPOS[t] + '</option>'; }).join('') + '</select></td>' +
+        '<td>' + (off ? '<span class="gdj_er">sem guia mãe</span>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
+        '<td class="st ' + (l.stc ? 'gdj_' + l.stc : '') + '">' + esc(l.st) + '</td>' +
+        '<td><button class="gdj_clip" title="Subir o PDF desta guia (já sai com o nome certo)">📎</button></td></tr>';
+    });
+    $('gdj_lista').innerHTML = h + '</table>';
+    Array.prototype.forEach.call($('gdj_lista').querySelectorAll('tr[data-k]'), function (tr) {
+      var l = porChave(tr.dataset.k);
+      tr.querySelector('.sel').onchange = function () { l.sel = this.checked; atualizaBotoes(); };
+      tr.querySelector('.tipo').onchange = function () { l.tipo = this.value; l.tipoManual = true; };
+      var idc = tr.querySelector('.id'); if (idc) idc.onchange = function () { l.idMae = digitos(this.value); };
+      tr.querySelector('.gdj_clip').onclick = function () { anexarUm(l); };
+    });
+    atualizaBotoes();
+  }
+  function porChave(k) { for (var i = 0; i < linhas.length; i++) if (linhas[i].chave === k) return linhas[i]; return null; }
+  function status(l, t, cls) {
+    l.st = t; l.stc = cls || '';
+    var td = $('gdj_lista').querySelector('tr[data-k="' + l.chave + '"] .st');
+    if (td) { td.textContent = t; td.className = 'st ' + (cls ? 'gdj_' + cls : ''); }
+  }
+  function atualizaBotoes() {
+    var n = linhas.filter(function (l) { return l.sel; }).length;
+    $('gdj_emitir').disabled = preparando || !n;
+    $('gdj_emitir').textContent = '▶ Emitir selecionadas' + (n ? ' (' + n + ')' : '');
+    $('gdj_copiar').disabled = !fila;
+    $('gdj_buscar').disabled = preparando;
+  }
+
+  // ---------- emitir: prepara a lista e abre a aba do BB ----------
+  async function aindaSemGuia(l) {
+    for (var i = 0; i < l.caso.anos.length; i++) {
+      var arqs = await arquivosDe(l.caso.anos[i].UniqueId);
+      for (var k = 0; k < arqs.length; k++) {
+        if (!ehGuia(arqs[k].Name)) continue;
+        var c = competencia(arqs[k].Name);
+        if (c && c.mm === l.comp.mm && c.aaaa === l.comp.aaaa) return false;
+      }
+    }
+    return true;
+  }
+  var abaBB = null;
+  async function emitir() {
+    var sel = linhas.filter(function (l) { return l.sel && l.podeEmitir(); });
+    if (!sel.length) return;
+    var jaGeradas = sel.filter(function (l) { return l.gerada; });
+    if (jaGeradas.length && !confirm('Atenção: ' + jaGeradas.map(function (l) { return l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa; }).join(', ') +
+      '\n\njá teve guia gerada no BB agora há pouco. Emitir de novo gera OUTRA guia.\nSe a guia já existe, cancele e suba o PDF pelo 📎. Emitir mesmo assim?')) return;
+    // abre a aba agora, ainda no clique (senão o navegador bloqueia)
+    abaBB = window.open('about:blank', 'gdj_bb');
+    if (!abaBB) { alert('O navegador bloqueou a aba do BB. Permita pop-ups do SharePoint e clique de novo.'); return; }
+    try { abaBB.document.title = 'Preparando…'; abaBB.document.body.innerHTML = '<p style="font:16px Segoe UI,Arial;padding:30px">Preparando a lista de guias no SharePoint… esta aba vai abrir o site do BB sozinha.</p>'; } catch (e) {}
+    preparando = true; desenhar();
+    var itens = [];
+    for (var i = 0; i < sel.length; i++) {
+      var l = sel[i];
+      info('Preparando ' + (i + 1) + ' de ' + sel.length + ' – ' + l.titulo);
+      try {
+        status(l, 'Conferindo o SharePoint…', 'an');
+        if (!(await aindaSemGuia(l))) { status(l, 'Já tem guia dessa competência (pulei)', 'ok'); l.sel = false; continue; }
+        if (!l.idMae) {
+          status(l, 'Lendo a guia mãe…', 'an');
+          var m = await lerMae(l.maeId);
+          l.idMae = m.id;
+          if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
+          if (!m.id) { status(l, m.caixa ? 'Guia mãe da CAIXA – fazer à mão' : 'ID não encontrado na guia mãe – digite o ID e emita de novo', 'er'); continue; }
+        }
+        if (!l.tipo) { status(l, 'Escolha Estadual ou Trabalhista e emita de novo', 'er'); continue; }
+        itens.push({ k: l.chave, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, tipo: l.tipo, idMae: l.idMae, valor: l.valor, valorBB: l.valor.replace(/\./g, ''), obs: obs(l.comp) });
+        status(l, 'Na fila do BB', 'an');
+      } catch (e) { status(l, 'Erro: ' + e.message, 'er'); }
+    }
+    preparando = false;
+    if (!itens.length) { try { abaBB.close(); } catch (e) {} desenhar(); info('Nenhuma guia para emitir.'); return; }
+    fila = { gdj: 'fila', v: 2, itens: itens };
+    try { abaBB.name = 'gdj_bb'; } catch (e) {}
+    abaBB.location.href = BB_INICIO;
+    desenhar();
+    info(itens.length + ' na fila. Na aba do BB, clique no favorito "▶ Preencher BB".');
+  }
+  function copiarLista() {
+    if (!fila) return;
+    var txt = 'GDJ:' + JSON.stringify(fila);
+    navigator.clipboard.writeText(txt).then(function () { alert('Lista copiada. Na aba do BB, clique em "▶ Preencher BB" e cole quando pedir.'); },
+      function () { prompt('Copie o texto abaixo (Ctrl+C):', txt); });
+  }
+
+  // ---------- conversa com a aba do BB ----------
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== BB_ORIGEM || !ev.data || typeof ev.data !== 'object') return;
+    var d = ev.data;
+    if (d.gdj === 'pedirFila') {
+      if (fila) ev.source.postMessage(fila, BB_ORIGEM);
+      return;
+    }
+    var l = d.k ? porChave(d.k) : null;
+    if (d.gdj === 'status' && l) {
+      if (d.gerada) l.gerada = true;
+      status(l, d.msg, d.cls || 'an');
+    }
+    if (d.gdj === 'pdf' && l && d.bytes) {
+      var u8 = new Uint8Array(d.bytes);
+      if (!ehPdf(u8)) return;
+      status(l, 'Enviando ao SharePoint…', 'an');
+      subir(l.anoId, l.guia, u8).then(function () { l.sel = false; l.gerada = true; status(l, '✔ Guia salva no SharePoint', 'ok'); },
+        function (e) { status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – baixe e use o 📎', 'er'); });
+    }
+  });
+
+  // ---------- subir guias baixadas ----------
+  function anexarUm(l) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.pdf,application/pdf';
+    inp.onchange = async function () {
+      var f = inp.files[0]; if (!f) return;
+      var u8 = new Uint8Array(await f.arrayBuffer());
+      if (!ehPdf(u8)) return alert('Esse arquivo não é um PDF.');
+      if (!confirm('Subir "' + f.name + '" como\n\n' + l.guia + '\n\nna pasta ' + l.comp.aaaa + ' do processo?')) return;
+      try { status(l, 'Enviando…', 'an'); await subir(l.anoId, l.guia, u8); l.sel = false; l.gerada = true; status(l, '✔ Guia salva no SharePoint', 'ok'); desenhar(); }
+      catch (e) { status(l, 'Erro: ' + e.message, 'er'); }
+    };
+    inp.click();
+  }
+
+  // Cada PDF baixado do BB e ligado a PD pelo processo e pelo valor escritos na guia.
+  // Se o texto nao der para ler, usa a ordem em que as guias foram geradas.
+  var envios = [];
+  async function receberArquivos(files) {
+    files = Array.prototype.slice.call(files || []).filter(function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
+    if (!files.length) return;
+    if (!linhas.length) { alert('Primeiro clique em "Buscar PDs sem guia".'); return; }
+    files.sort(function (a, b) { return a.lastModified - b.lastModified; });
+    var pendentes = linhas.filter(function (l) { return l.stc !== 'ok'; });
+    var usadas = {};
+    envios = [];
+    for (var i = 0; i < files.length; i++) {
+      var u8 = new Uint8Array(await files[i].arrayBuffer());
+      var txt = '', dig = '';
+      try { txt = await textoPdf(u8); dig = digitos(txt); } catch (e) {}
+      var achou = null;
+      if (dig.length > 20) {
+        achou = pendentes.filter(function (l) { return !usadas[l.chave] && l.proc && dig.indexOf(digitos(l.proc)) >= 0 && dig.indexOf(digitos(l.valor)) >= 0; });
+        achou = achou.length === 1 ? achou[0] : (achou.filter(function (l) { return l.gerada; })[0] || achou[0] || null);
+      }
+      var pela = achou ? 'texto' : '';
+      if (!achou) {
+        var geradas = pendentes.filter(function (l) { return l.gerada && !usadas[l.chave]; });
+        if (geradas.length) { achou = geradas[0]; pela = 'ordem'; }
+      }
+      if (achou) usadas[achou.chave] = 1;
+      envios.push({ arq: files[i], u8: u8, l: achou, pela: pela, ok: ehPdf(u8) });
+    }
+    desenharEnvios(pendentes);
+  }
+  function desenharEnvios(pendentes) {
+    var ops = '<option value="">— escolha a PD —</option>' + pendentes.map(function (l) { return '<option value="' + l.chave + '">' + esc(l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa + ' – R$ ' + l.valor) + '</option>'; }).join('');
+    var h = '<table id="gdj_up"><tr><th>Arquivo baixado</th><th>Vai para a PD</th><th></th></tr>';
+    envios.forEach(function (e, i) {
+      h += '<tr><td>' + esc(e.arq.name) + (e.ok ? '' : ' <span class="gdj_er">(não é PDF)</span>') + '</td><td><select data-i="' + i + '">' + ops + '</select>' +
+        (e.pela === 'ordem' ? ' <span class="gdj_an" title="Não deu para ler o texto do PDF; foi pela ordem em que as guias foram geradas">confira</span>' : '') + '</td><td class="upst" data-i="' + i + '"></td></tr>';
+    });
+    h += '</table><button class="gdj_btn" id="gdj_enviarUp">⬆ Enviar ' + envios.length + (envios.length === 1 ? ' guia' : ' guias') + ' ao SharePoint</button> <button class="gdj_btn sec" id="gdj_cancUp">Cancelar</button><hr>';
+    $('gdj_upArea').innerHTML = h;
+    Array.prototype.forEach.call($('gdj_upArea').querySelectorAll('select[data-i]'), function (s) {
+      var e = envios[+s.dataset.i];
+      if (e.l) s.value = e.l.chave;
+      s.onchange = function () { e.l = porChave(this.value); e.pela = 'mão'; };
+    });
+    $('gdj_cancUp').onclick = function () { envios = []; $('gdj_upArea').innerHTML = ''; };
+    $('gdj_enviarUp').onclick = enviarTodos;
+  }
+  async function enviarTodos() {
+    var vistos = {};
+    for (var i = 0; i < envios.length; i++) {
+      var e = envios[i];
+      if (!e.l) continue;
+      if (vistos[e.l.chave]) { alert('Duas guias estão indo para a mesma PD (' + e.l.titulo + '). Corrija antes de enviar.'); return; }
+      vistos[e.l.chave] = 1;
+    }
+    $('gdj_enviarUp').disabled = true;
+    for (var j = 0; j < envios.length; j++) {
+      var x = envios[j], td = $('gdj_upArea').querySelector('.upst[data-i="' + j + '"]');
+      if (!x.l || !x.ok) { td.innerHTML = '<span class="gdj_an">pulado</span>'; continue; }
+      td.innerHTML = 'enviando…';
+      try {
+        await subir(x.l.anoId, x.l.guia, x.u8);
+        x.l.sel = false; x.l.gerada = true; status(x.l, '✔ Guia salva no SharePoint', 'ok');
+        td.innerHTML = '<span class="gdj_ok">✔ ' + esc(x.l.guia.slice(-40)) + '</span>';
+      } catch (err) { td.innerHTML = '<span class="gdj_er">' + esc(err.message) + '</span>'; }
+    }
+    desenhar();
+  }
+})();
