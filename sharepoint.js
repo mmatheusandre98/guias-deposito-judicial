@@ -9,7 +9,7 @@
   var BB_INICIO = BB_ORIGEM + '/portalbb/djo/id/IdDeposito,802,0,0,2,0,1.bbx';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.2.0';
+  var VERSAO = '2.3.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -25,7 +25,7 @@
   function gravarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function cfg() {
     var c = lerLS('gdj_cfg', {}) || {};
-    return { base: c.base || BASE_PADRAO, acento: c.acento === true };
+    return { base: c.base || BASE_PADRAO, acento: c.acento === true, enviar: c.enviar !== false };
   }
   function ehPdf(u8) { return u8 && u8.length > 4 && String.fromCharCode(u8[0], u8[1], u8[2], u8[3], u8[4]) === '%PDF-'; }
   function encPath(s) { return String(s).replace(/'/g, "''").replace(/%/g, '%25').replace(/#/g, '%23').replace(/\?/g, '%3F'); }
@@ -89,7 +89,7 @@
     throw new Error('SharePoint ocupado, tente de novo');
   }
   async function filhos(id) {
-    var j = await api("web/GetFolderById('" + id + "')?$expand=Folders,Files&$select=Folders/Name,Folders/UniqueId,Files/Name,Files/UniqueId");
+    var j = await api("web/GetFolderById('" + id + "')?$expand=Folders,Files&$select=Folders/Name,Folders/UniqueId,Folders/ServerRelativeUrl,Files/Name,Files/UniqueId");
     return { pastas: j.Folders || [], arqs: j.Files || [] };
   }
   async function arquivosDe(id) { return (await api("web/GetFolderById('" + id + "')/Files?$select=Name,UniqueId&$top=5000")).value; }
@@ -108,6 +108,48 @@
       if (/exist|já existe/i.test(t)) throw new Error('já existe um arquivo com esse nome na pasta');
       throw new Error('upload ' + r.status);
     }
+    var j = await r.json().catch(function () { return {}; });
+    return j.ServerRelativeUrl || '';
+  }
+  // links para abrir no SharePoint
+  function linkPasta(p) {
+    if (!p) return '';
+    var lib = p.split('/').slice(0, 4).join('/');
+    return location.origin + lib + '/Forms/AllItems.aspx?id=' + encodeURIComponent(p);
+  }
+  function linkArquivo(p) { return p ? location.origin + p.split('/').map(encodeURIComponent).join('/') + '?web=1' : ''; }
+  // envia a guia para a pasta do ano da PD e guarda o registro com os links
+  var enviadas = [];
+  async function salvarGuia(l, u8) {
+    var arq = await subir(l.anoId, l.guia, u8);
+    var pasta = arq ? arq.slice(0, arq.lastIndexOf('/')) : l.anoUrl;
+    l.sel = false; l.gerada = true; l.arqUrl = arq || ''; l.pastaUrl = pasta;
+    enviadas.push({ titulo: l.titulo, proc: l.proc, comp: l.comp.mm + '/' + l.comp.aaaa, valor: l.valor, nome: l.guia, pasta: pasta, arq: arq });
+    status(l, '✔ Guia salva no SharePoint', 'ok');
+    atualizaEnviadas();
+  }
+  function atualizaEnviadas() {
+    var b = $('gdj_verEnv'); if (!b) return;
+    b.style.display = enviadas.length ? '' : 'none';
+    b.textContent = '📑 Guias enviadas (' + enviadas.length + ')';
+  }
+  function mostrarEnviadas() {
+    if (!enviadas.length) return;
+    var h = '<h4 style="margin:0 0 6px">Guias enviadas ao SharePoint nesta sessão</h4><table id="gdj_env"><tr><th>Processo</th><th>Comp.</th><th>Valor</th><th>Guia criada</th><th>Pasta</th></tr>';
+    enviadas.forEach(function (e) {
+      h += '<tr><td><b>' + esc(e.titulo) + '</b><br><small>' + esc(e.proc) + '</small></td><td>' + e.comp + '</td><td style="white-space:nowrap">R$ ' + esc(e.valor) + '</td>' +
+        '<td>' + (e.arq ? '<a href="' + esc(linkArquivo(e.arq)) + '" target="_blank">📄 ' + esc(e.nome) + '</a>' : esc(e.nome)) + '</td>' +
+        '<td>' + (e.pasta ? '<a href="' + esc(linkPasta(e.pasta)) + '" target="_blank">📂 ' + esc(e.pasta.split('/').slice(-2).join(' / ')) + '</a>' : '') + '</td></tr>';
+    });
+    h += '</table><p><button class="gdj_btn sec" id="gdj_copEnv">📋 Copiar lista com os links</button> <button class="gdj_btn sec" id="gdj_fecEnv">Fechar</button></p><hr>';
+    $('gdj_upArea').innerHTML = h;
+    $('gdj_fecEnv').onclick = function () { $('gdj_upArea').innerHTML = ''; };
+    $('gdj_copEnv').onclick = function () {
+      var txt = enviadas.map(function (e) { return e.titulo + ' – ' + e.proc + ' – ' + e.comp + ' – R$ ' + e.valor + '\nGuia: ' + linkArquivo(e.arq) + '\nPasta: ' + linkPasta(e.pasta); }).join('\n\n');
+      var bt = this;
+      try { navigator.clipboard.writeText(txt).then(function () { bt.textContent = '✔ Copiado'; }, function () { prompt('Copie:', txt); }); } catch (e) { prompt('Copie:', txt); }
+    };
+    try { $('gdj_upArea').scrollIntoView({ block: 'start' }); } catch (e) {}
   }
   function emParalelo(fila, n, tarefa) {
     return new Promise(function (resolve, reject) {
@@ -181,13 +223,15 @@
     '.gdj_clip{cursor:pointer;border:0;background:none;font-size:15px}' +
     '#gdj_cfg{display:none;padding:10px 14px;background:#f8fafc;border-bottom:1px solid #eee;line-height:2}#gdj_cfg input[type=text]{width:100%}' +
     '#gdj_drop{display:none;margin:10px 0;border:2px dashed #0b5cad;border-radius:8px;padding:18px;text-align:center;color:#0b5cad;cursor:pointer}#gdj_drop.over{background:#e8f1fb}' +
-    '#gdj_up{width:100%;border-collapse:collapse;margin-bottom:10px}#gdj_up td,#gdj_up th{border-bottom:1px solid #eee;padding:5px;text-align:left}#gdj_up select{max-width:520px}';
+    '#gdj_up{width:100%;border-collapse:collapse;margin-bottom:10px}#gdj_up td,#gdj_up th{border-bottom:1px solid #eee;padding:5px;text-align:left}#gdj_up select{max-width:520px}' +
+    '#gdj_env{width:100%;border-collapse:collapse;margin-bottom:6px}#gdj_env td,#gdj_env th{border-bottom:1px solid #eee;padding:5px;text-align:left;vertical-align:top}#gdj_env a,#gdj_tab a{color:#0b5cad}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var ov = document.createElement('div'); ov.id = 'gdj_ov';
   ov.innerHTML = '<div id="gdj_box"><div id="gdj_head"><b>Guias de depósito judicial – BB (v' + VERSAO + ')</b>' +
     '<button id="gdj_btnCfg">⚙ Opções</button><button id="gdj_fechar">Fechar</button></div>' +
     '<div id="gdj_cfg">Pasta onde procurar:<br><input type="text" id="gdj_base"><br>' +
-    '<label><input type="checkbox" id="gdj_acento"> Observação com acento ("Retenção … competência")</label></div>' +
+    '<label><input type="checkbox" id="gdj_acento"> Observação com acento ("Retenção … competência")</label><br>' +
+    '<label><input type="checkbox" id="gdj_enviar"> Enviar cada guia emitida para a pasta do ano do processo (ao lado da PD)</label></div>' +
     '<div id="gdj_bar"><button class="gdj_btn" id="gdj_buscar">🔎 Buscar PDs sem guia</button>' +
     '<button class="gdj_btn sec" id="gdj_buscarAqui" title="Procura só na pasta que está aberta no SharePoint (e nas subpastas dela)">📂 Só nesta pasta</button>' +
     'Competência: <select id="gdj_comp"><option value="">—</option></select>' +
@@ -197,14 +241,15 @@
     '<div id="gdj_body"><div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do BB<br>ou arraste os arquivos para cá</div>' +
     '<div id="gdj_upArea"></div><div id="gdj_lista"><p style="color:#666;padding:20px 0">Clique em <b>Buscar PDs sem guia</b> para ler todas as pastas de processo (uns 30 segundos), ou em <b>📂 Só nesta pasta</b> para procurar só na pasta aberta no SharePoint.</p></div></div>' +
     '<div id="gdj_foot"><span id="gdj_info"></span>' +
+    '<button class="gdj_btn sec" id="gdj_verEnv" style="display:none">📑 Guias enviadas (0)</button>' +
     '<button class="gdj_btn sec" id="gdj_copiar" disabled title="Use se a aba do BB não receber a lista sozinha">📋 Copiar lista</button>' +
     '<button class="gdj_btn" id="gdj_emitir" disabled>▶ Emitir selecionadas</button></div></div>' +
     '<input type="file" id="gdj_arq" multiple accept=".pdf,application/pdf" style="display:none">';
   document.body.appendChild(ov);
   var c0 = cfg();
-  $('gdj_base').value = c0.base; $('gdj_acento').checked = c0.acento;
-  $('gdj_base').onchange = $('gdj_acento').onchange = function () {
-    gravarLS('gdj_cfg', { base: $('gdj_base').value.trim() || BASE_PADRAO, acento: $('gdj_acento').checked });
+  $('gdj_base').value = c0.base; $('gdj_acento').checked = c0.acento; $('gdj_enviar').checked = c0.enviar;
+  $('gdj_base').onchange = $('gdj_acento').onchange = $('gdj_enviar').onchange = function () {
+    gravarLS('gdj_cfg', { base: $('gdj_base').value.trim() || BASE_PADRAO, acento: $('gdj_acento').checked, enviar: $('gdj_enviar').checked });
   };
   $('gdj_btnCfg').onclick = function () { var e = $('gdj_cfg'); e.style.display = e.style.display === 'block' ? 'none' : 'block'; };
   $('gdj_fechar').onclick = function () { ov.style.display = 'none'; };
@@ -220,6 +265,7 @@
   $('gdj_emitir').onclick = emitir;
   $('gdj_copiar').onclick = copiarLista;
   $('gdj_subirBtn').onclick = function () { var d = $('gdj_drop'); d.style.display = d.style.display === 'block' ? 'none' : 'block'; };
+  $('gdj_verEnv').onclick = function () { mostrarEnviadas(); };
   $('gdj_drop').onclick = function () { $('gdj_arq').click(); };
   $('gdj_arq').onchange = function () { receberArquivos(this.files); this.value = ''; };
   ['dragover', 'dragenter'].forEach(function (ev) { $('gdj_drop').addEventListener(ev, function (e) { e.preventDefault(); this.classList.add('over'); }); });
@@ -293,7 +339,7 @@
       var pessoa = (mp ? x.f.Name.slice(0, mp.index) : x.f.Name.split(' - ')[0]).replace(/[\s\-–]+$/, '').trim();
       linhas.push({
         chave: x.f.UniqueId, titulo: pessoa, proc: proc, comp: k, valor: k.valor,
-        pd: x.f.Name, guia: nomeGuia(x.f.Name), anoId: x.ano.UniqueId, caso: c,
+        pd: x.f.Name, guia: nomeGuia(x.f.Name), anoId: x.ano.UniqueId, anoUrl: x.ano.ServerRelativeUrl || '', caso: c,
         maeId: mae ? mae.UniqueId : '', idMae: '', tipo: tipoPorProcesso(proc), tipoManual: false,
         gerada: false, sel: false, st: '', stc: '',
         podeEmitir: function () { return !!this.maeId && this.stc !== 'ok'; }
@@ -324,11 +370,12 @@
       var off = !l.maeId;
       h += '<tr class="' + (off ? 'off' : '') + '" data-k="' + l.chave + '">' +
         '<td><input type="checkbox" class="sel" ' + (l.sel ? 'checked' : '') + (l.podeEmitir() && !preparando ? '' : ' disabled') + '></td>' +
-        '<td title="' + esc(l.pd) + '"><b>' + esc(l.titulo) + '</b><br><small>' + esc(l.proc) + '</small></td>' +
+        '<td title="' + esc(l.pd) + '"><b>' + esc(l.titulo) + '</b><br><small>' + esc(l.proc) + '</small>' +
+        (l.anoUrl ? ' <small><a href="' + esc(linkPasta(l.anoUrl)) + '" target="_blank" title="Pasta onde a guia vai ser salva">📂 ' + l.comp.aaaa + '</a></small>' : '') + '</td>' +
         '<td>' + l.comp.mm + '/' + l.comp.aaaa + '</td><td style="white-space:nowrap">R$ ' + esc(l.valor) + '</td>' +
         '<td><select class="tipo"><option value="">?</option>' + ['E', 'T', 'F'].map(function (t) { return '<option value="' + t + '"' + (l.tipo === t ? ' selected' : '') + '>' + TIPOS[t] + '</option>'; }).join('') + '</select></td>' +
         '<td>' + (off ? '<span class="gdj_er">sem guia mãe</span>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
-        '<td class="st ' + (l.stc ? 'gdj_' + l.stc : '') + '">' + esc(l.st) + '</td>' +
+        '<td class="st ' + (l.stc ? 'gdj_' + l.stc : '') + '">' + htmlStatus(l) + '</td>' +
         '<td><button class="gdj_clip" title="Subir o PDF desta guia (já sai com o nome certo)">📎</button></td></tr>';
     });
     $('gdj_lista').innerHTML = h + '</table>';
@@ -342,10 +389,15 @@
     atualizaBotoes();
   }
   function porChave(k) { for (var i = 0; i < linhas.length; i++) if (linhas[i].chave === k) return linhas[i]; return null; }
+  function htmlStatus(l) {
+    var h = esc(l.st);
+    if (l.arqUrl) h += '<br><small><a href="' + esc(linkArquivo(l.arqUrl)) + '" target="_blank">📄 abrir guia</a> · <a href="' + esc(linkPasta(l.pastaUrl)) + '" target="_blank">📂 abrir pasta</a></small>';
+    return h;
+  }
   function status(l, t, cls) {
     l.st = t; l.stc = cls || '';
     var td = $('gdj_lista').querySelector('tr[data-k="' + l.chave + '"] .st');
-    if (td) { td.textContent = t; td.className = 'st ' + (cls ? 'gdj_' + cls : ''); }
+    if (td) { td.innerHTML = htmlStatus(l); td.className = 'st ' + (cls ? 'gdj_' + cls : ''); }
   }
   function atualizaBotoes() {
     var n = linhas.filter(function (l) { return l.sel; }).length;
@@ -429,9 +481,10 @@
     if (d.gdj === 'pdf' && l && d.bytes) {
       var u8 = new Uint8Array(d.bytes);
       if (!ehPdf(u8)) return;
+      if (!cfg().enviar) { l.sel = false; l.gerada = true; status(l, '✔ Guia gerada e baixada (envio ao SharePoint desligado)', 'ok'); return; }
       status(l, 'Enviando ao SharePoint…', 'an');
-      subir(l.anoId, l.guia, u8).then(function () { l.sel = false; l.gerada = true; status(l, '✔ Guia salva no SharePoint', 'ok'); },
-        function (e) { status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – baixe e use o 📎', 'er'); });
+      salvarGuia(l, u8).then(function () {},
+        function (e) { status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – use o 📎', 'er'); });
     }
   });
 
@@ -449,7 +502,7 @@
       var u8 = new Uint8Array(await f.arrayBuffer());
       if (!ehPdf(u8)) return alert('Esse arquivo não é um PDF.');
       if (!confirm('Subir "' + f.name + '" como\n\n' + l.guia + '\n\nna pasta ' + l.comp.aaaa + ' do processo?')) return;
-      try { status(l, 'Enviando…', 'an'); await subir(l.anoId, l.guia, u8); l.sel = false; l.gerada = true; status(l, '✔ Guia salva no SharePoint', 'ok'); desenhar(); }
+      try { status(l, 'Enviando…', 'an'); await salvarGuia(l, u8); desenhar(); }
       catch (e) { status(l, 'Erro: ' + e.message, 'er'); }
     };
     inp.click();
@@ -517,12 +570,12 @@
       if (!x.l || !x.ok) { td.innerHTML = '<span class="gdj_an">pulado</span>'; continue; }
       td.innerHTML = 'enviando…';
       try {
-        await subir(x.l.anoId, x.l.guia, x.u8);
-        x.l.sel = false; x.l.gerada = true; status(x.l, '✔ Guia salva no SharePoint', 'ok');
+        await salvarGuia(x.l, x.u8);
         if (copia) baixarLocal(x.l.guia, x.u8);
-        td.innerHTML = '<span class="gdj_ok">✔ ' + esc(x.l.guia.slice(-40)) + '</span>';
+        td.innerHTML = '<span class="gdj_ok">✔ <a href="' + esc(linkArquivo(x.l.arqUrl)) + '" target="_blank">' + esc(x.l.guia.slice(-40)) + '</a> – <a href="' + esc(linkPasta(x.l.pastaUrl)) + '" target="_blank">📂 abrir pasta</a></span>';
       } catch (err) { td.innerHTML = '<span class="gdj_er">' + esc(err.message) + '</span>'; }
     }
     desenhar();
+    if (enviadas.length) info('Pronto. Clique em "📑 Guias enviadas" para ver os links de cada guia.');
   }
 })();
