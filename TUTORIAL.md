@@ -10,7 +10,7 @@ A versão completa, com figuras, está na página do projeto (`index.html`, publ
 
 ## 2. Emitir
 
-1. No SharePoint RP Pag, clique em **🏦 Guias BB** → **🔎 Buscar PDs sem guia** (cerca de 30 s).
+1. No SharePoint RP Pag, clique em **🏦 Guias BB** → **🔎 Buscar PDs sem guia** (cerca de 30 s). Para procurar só em um processo, abra a pasta dele no SharePoint e clique em **📂 Só nesta pasta**.
 2. Escolha a **Competência**, confira a coluna **Justiça**, marque as PDs e clique em **▶ Emitir selecionadas**. Abre uma aba do BB.
 3. Na aba do BB, clique em **▶ Preencher BB**.
 4. Para cada guia: faixa **amarela** → marque "Não sou um robô"; faixa **verde** → confira e clique em **CONTINUAR**. No comprovante, o script clica em **IMPRIMIR GUIA**, salva o PDF como `… - Guia.pdf`, manda ao SharePoint e passa para a próxima. Não clique você em IMPRIMIR GUIA (deixe o script clicar). Se a faixa disser que não conseguiu pegar o PDF, baixe pela setinha ⬇ da janela da guia, clique em **⏭ Próxima guia** e suba depois pelo **📥 Subir guias baixadas**.

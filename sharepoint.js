@@ -9,7 +9,7 @@
   var BB_INICIO = BB_ORIGEM + '/portalbb/djo/id/IdDeposito,802,0,0,2,0,1.bbx';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.1.0';
+  var VERSAO = '2.2.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -189,12 +189,13 @@
     '<div id="gdj_cfg">Pasta onde procurar:<br><input type="text" id="gdj_base"><br>' +
     '<label><input type="checkbox" id="gdj_acento"> Observação com acento ("Retenção … competência")</label></div>' +
     '<div id="gdj_bar"><button class="gdj_btn" id="gdj_buscar">🔎 Buscar PDs sem guia</button>' +
+    '<button class="gdj_btn sec" id="gdj_buscarAqui" title="Procura só na pasta que está aberta no SharePoint (e nas subpastas dela)">📂 Só nesta pasta</button>' +
     'Competência: <select id="gdj_comp"><option value="">—</option></select>' +
     '<input type="text" id="gdj_filtro" placeholder="Filtrar por nome ou processo" style="width:220px">' +
     '<label><input type="checkbox" id="gdj_todos"> marcar todas</label>' +
     '<button class="gdj_btn sec" id="gdj_subirBtn">📥 Subir guias baixadas</button></div>' +
     '<div id="gdj_body"><div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do BB<br>ou arraste os arquivos para cá</div>' +
-    '<div id="gdj_upArea"></div><div id="gdj_lista"><p style="color:#666;padding:20px 0">Clique em <b>Buscar PDs sem guia</b>. A busca lê todas as pastas de processo (leva uns 30 segundos).</p></div></div>' +
+    '<div id="gdj_upArea"></div><div id="gdj_lista"><p style="color:#666;padding:20px 0">Clique em <b>Buscar PDs sem guia</b> para ler todas as pastas de processo (uns 30 segundos), ou em <b>📂 Só nesta pasta</b> para procurar só na pasta aberta no SharePoint.</p></div></div>' +
     '<div id="gdj_foot"><span id="gdj_info"></span>' +
     '<button class="gdj_btn sec" id="gdj_copiar" disabled title="Use se a aba do BB não receber a lista sozinha">📋 Copiar lista</button>' +
     '<button class="gdj_btn" id="gdj_emitir" disabled>▶ Emitir selecionadas</button></div></div>' +
@@ -207,7 +208,12 @@
   };
   $('gdj_btnCfg').onclick = function () { var e = $('gdj_cfg'); e.style.display = e.style.display === 'block' ? 'none' : 'block'; };
   $('gdj_fechar').onclick = function () { ov.style.display = 'none'; };
-  $('gdj_buscar').onclick = buscar;
+  $('gdj_buscar').onclick = function () { buscar(); };
+  $('gdj_buscarAqui').onclick = function () {
+    var p = pastaAberta();
+    if (!p) { alert('Não consegui ver qual pasta está aberta.\nAbra a pasta do processo no SharePoint (na biblioteca de documentos) e clique de novo.'); return; }
+    buscar(p);
+  };
   $('gdj_comp').onchange = desenhar;
   $('gdj_filtro').oninput = desenhar;
   $('gdj_todos').onchange = function () { visiveis().forEach(function (l) { if (l.podeEmitir()) l.sel = $('gdj_todos').checked; }); desenhar(); };
@@ -224,14 +230,29 @@
   function info(t) { $('gdj_info').textContent = t; }
 
   // ---------- busca ----------
-  async function buscar() {
-    var base = cfg().base;
-    $('gdj_buscar').disabled = true;
+  // pasta aberta na tela: o SharePoint guarda o caminho em ?id= (moderno) ou ?RootFolder= (classico)
+  function pastaAberta() {
+    var q = new URLSearchParams(location.search), p = q.get('id') || q.get('RootFolder') || '';
+    if (!p) {
+      // biblioteca aberta direto pelo endereço da pasta, sem ?id=
+      var m = /^(.*?)\/(Forms\/[^\/]+\.aspx)?$/.exec(decodeURIComponent(location.pathname));
+      if (m && /Shared Documents|Documentos Compartilhados/i.test(m[1]) && !/\.aspx$/i.test(m[1])) p = m[1];
+    }
+    p = p.replace(/\/+$/, '');
+    if (!p || p.indexOf(SITE + '/') !== 0) return null;
+    // se estiver dentro de uma pasta de ano (2025, 2026…), o processo é a pasta de cima
+    if (/\/\d{4}$/.test(p)) p = p.replace(/\/\d{4}$/, '');
+    return p;
+  }
+  async function buscar(pasta) {
+    var base = pasta || cfg().base;
+    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = true;
     $('gdj_lista').innerHTML = '<p style="padding:20px 0">Lendo as pastas…</p>';
     linhas = [];
     try {
       var raiz = await api("web/GetFolderByServerRelativePath(decodedurl='" + encPath(base) + "')?$select=UniqueId");
       var filaP = [{ id: raiz.UniqueId, nome: base.split('/').pop() }], casos = [], lidas = 0;
+      if (pasta) info('Procurando só em: ' + base.split('/').slice(-2).join(' / '));
       await emParalelo(filaP, 8, async function (f) {
         var c = await filhos(f.id); lidas++;
         info('Pastas lidas: ' + lidas + ' – processos achados: ' + casos.length);
@@ -247,11 +268,13 @@
       linhas.sort(function (a, b) { return (b.comp.aaaa + b.comp.mm).localeCompare(a.comp.aaaa + a.comp.mm) || a.titulo.localeCompare(b.titulo); });
       preencheCompetencias();
       desenhar();
-      info(linhas.length + (linhas.length === 1 ? ' PD sem guia' : ' PDs sem guia') + ' em ' + casos.length + (casos.length === 1 ? ' processo.' : ' processos.'));
+      info(linhas.length + (linhas.length === 1 ? ' PD sem guia' : ' PDs sem guia') + ' em ' + casos.length + (casos.length === 1 ? ' processo' : ' processos') +
+        (pasta ? ' (só na pasta "' + base.split('/').pop() + '").' : '.'));
+      if (pasta && !casos.length) $('gdj_lista').innerHTML = '<p style="padding:20px 0">Esta pasta não tem pastas de ano (2025, 2026…). Abra a pasta de um processo (ou uma pasta acima dele) e clique de novo em <b>📂 Só nesta pasta</b>.</p>';
     } catch (e) {
-      $('gdj_lista').innerHTML = '<p class="gdj_er" style="padding:20px 0">Erro na busca: ' + esc(e.message) + '</p>';
+      $('gdj_lista').innerHTML = '<p class="gdj_er" style="padding:20px 0">Erro na busca: ' + esc(e.message) + (/404/.test(e.message) && pasta ? ' (não achei a pasta aberta: ' + esc(base) + ')' : '') + '</p>';
     }
-    $('gdj_buscar').disabled = false;
+    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = false;
   }
 
   function montarPendencias(c) {
@@ -329,7 +352,7 @@
     $('gdj_emitir').disabled = preparando || !n;
     $('gdj_emitir').textContent = '▶ Emitir selecionadas' + (n ? ' (' + n + ')' : '');
     $('gdj_copiar').disabled = !fila;
-    $('gdj_buscar').disabled = preparando;
+    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = preparando;
   }
 
   // ---------- emitir: prepara a lista e abre a aba do BB ----------
