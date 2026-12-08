@@ -2,11 +2,12 @@
 // Pega a lista de guias com o painel do SharePoint (aba que abriu esta) e emite uma por uma,
 // dentro de um quadro nesta mesma pagina:
 // tela inicial (Estadual/Trabalhista + Nova parcela) -> ID da guia mae -> CAPTCHA (pessoa) ->
-// formulario (valor, Outros, Fundo Unico, Juridica, CNPJ, observacao) -> Gerar (pessoa) -> proxima.
+// formulario (valor, Outros, Fundo Unico, Juridica, CNPJ, observacao) -> Continuar (pessoa) ->
+// comprovante -> Imprimir Guia -> PDF salvo com o nome da PD ("... - Guia.pdf") e enviado ao SharePoint -> proxima.
 (function () {
   var SP_ORIGEM = 'https://rioprevidenciarjgovbr.sharepoint.com';
   var BB_INICIO = '/portalbb/djo/id/IdDeposito,802,0,0,2,0,1.bbx';
-  var DEP = { nome: 'FUNDO UNICO DE PREVIDENCIA SOC', cnpj: '03066219000181' };
+  var DEP = { nome: 'FUNDO UNICO DE PREVIDENCIA SOC', cnpj: '03066219000181', cnpjFmt: '03.066.219/0001-81' };
   if (location.hostname !== 'www63.bb.com.br') {
     alert('Use este botão na aba do BB (Depósito Judicial) que o painel do SharePoint abriu.');
     return;
@@ -65,13 +66,15 @@
 
   // ---------- estado ----------
   var itens = [], atual = -1, parado = false, timerGerar = null;
-  var NOMES = { fila: 'na fila', inicio: 'abrindo…', id: 'abrindo…', captcha: '⏳ resolva o captcha', form: 'preenchendo…', conferir: '👉 confira e clique em Gerar', gerada: '✔ guia gerada', erro: 'erro', pulado: 'pulada' };
+  var NOMES = { fila: 'na fila', inicio: 'abrindo…', id: 'abrindo…', captcha: '⏳ resolva o captcha', form: 'preenchendo…', conferir: '👉 confira e clique em Continuar', enviado: 'enviando ao BB…', imprimindo: 'pegando a guia…', gerada: '✔ guia gerada', erro: 'erro', pulado: 'pulada' };
   function desenharLista() {
     $('gdjb_lista').innerHTML = itens.map(function (it, i) {
       var cls = it.estado === 'gerada' ? 'gdjb_ok' : it.estado === 'erro' ? 'gdjb_er' : it.estado === 'fila' || it.estado === 'pulado' ? 'gdjb_fi' : 'gdjb_an';
       return '<div class="' + (i === atual ? 'atual' : '') + '">' + esc(it.titulo) + ' – R$ ' + esc(it.valor) +
         '<small class="' + cls + '">' + esc(it.estado === 'erro' ? it.msg : NOMES[it.estado]) + '</small></div>';
     }).join('');
+    var a = itens[atual];
+    $('gdjb_pular').textContent = a && a.estado === 'gerada' ? '⏭ Próxima guia' : '⏭ Pular esta';
   }
   function mudar(it, estado, msg) {
     it.estado = estado; if (msg) it.msg = msg;
@@ -134,6 +137,21 @@
     await esperaAjax(d);
   }
   function campoDoc(d) { return d.querySelector('input[id*="cnpj" i]') || d.querySelector('input[id*="cpf" i]'); }
+  // o BB exige o CNPJ com pontos, barra e traço (03.066.219/0001-81); se o campo for curto, vai só com números
+  function cnpjPara(el) { return el.maxLength > 0 && el.maxLength < 18 ? DEP.cnpj : DEP.cnpjFmt; }
+  function botaoContinuar(d) {
+    var porId = d.querySelector('input[type=submit][id$=":btnGerarID"]');
+    if (porId) return porId;
+    var bs = Array.prototype.slice.call(d.querySelectorAll('input[type=submit], input[type=button], button'));
+    return bs.filter(function (b) { var t = (b.value || b.textContent || '').trim(); return /continuar|gerar/i.test(t) && !/retornar|voltar|cancelar/i.test(t); })[0] || null;
+  }
+  function ehComprovante(d) {
+    return /Comprovante de Pr[ée]-?Cadastramento/i.test(d.body.textContent || '') || !!botaoImprimirGuia(d);
+  }
+  function botaoImprimirGuia(d) {
+    var bs = Array.prototype.slice.call(d.querySelectorAll('input[type=submit], input[type=button], button, a'));
+    return bs.filter(function (b) { return /imprimir\s*guia/i.test((b.value || b.textContent || '').trim()); })[0] || null;
+  }
   function textoErro(d) {
     var area = d.querySelector('form') || d.body;
     var cands = area.querySelectorAll('.rich-messages, .rich-message, .mensagem, .erro, .error, [class*="msg" i], [class*="erro" i], [class*="error" i], ul li, span[style*="red" i], font[color]');
@@ -152,12 +170,18 @@
     var path = frame.contentWindow.location.pathname;
     var pagina = /IdDeposito/i.test(path) ? 'inicio' : /novaParcelaGerarBoleto/i.test(path) ? 'formulario' : /novaParcela/i.test(path) ? 'id' : 'outra';
 
-    if (it.estado === 'gerada') {
-      // depois do Gerar: se o BB voltou com erro, avisa; senao segue para a proxima
-      await sleep(1500);
-      var tx = pagina === 'formulario' ? textoErro(d) : '';
-      if (tx) { it.estado = 'conferir'; return erro(it, 'O BB recusou ao gerar: ' + tx); }
-      return proximo();
+    // tela do comprovante (depois do Continuar): pega a guia
+    if (ehComprovante(d)) {
+      if (['enviado', 'conferir', 'form'].indexOf(it.estado) >= 0) return imprimirGuia(it, d);
+      return;
+    }
+    if (it.estado === 'gerada' || it.estado === 'imprimindo') return;
+    if (it.estado === 'enviado') {
+      // clicou em Continuar mas voltou o formulario: o BB recusou algum campo; preenche de novo
+      var tx = textoErro(d);
+      it.tentForm = (it.tentForm || 0) + 1;
+      if (pagina !== 'formulario' || it.tentForm >= 3) return erro(it, 'O BB recusou' + (tx ? ': ' + tx : '') + '.');
+      it.avisoForm = tx; it.estado = 'form';
     }
 
     if (pagina === 'inicio') {
@@ -214,50 +238,94 @@
         await escolhe(d, 'cmbTipoPessoaDep', '2');
         preenche(campo(d, 'nomeDepositante'), DEP.nome);
         var cd = campoDoc(d); if (!cd) throw new Error('campo do CNPJ não encontrado');
-        preenche(cd, DEP.cnpj);
+        preenche(cd, cnpjPara(cd));
         preenche(campo(d, 'observacao'), it.obs);
         await sleep(300);
         if (campo(d, 'valorGuia').value !== it.valorBB) preenche(campo(d, 'valorGuia'), it.valorBB);
         if (campo(d, 'nomeDepositante').value !== DEP.nome) preenche(campo(d, 'nomeDepositante'), DEP.nome);
-        if (digitos(campoDoc(d).value) !== DEP.cnpj) preenche(campoDoc(d), DEP.cnpj);
+        if (digitos(campoDoc(d).value) !== DEP.cnpj) preenche(campoDoc(d), cnpjPara(campoDoc(d)));
         if (campo(d, 'observacao').value !== it.obs) preenche(campo(d, 'observacao'), it.obs);
       } catch (e) { return erro(it, 'Erro ao preencher: ' + e.message); }
-      var gerar = d.querySelector('input[type=submit][id$=":btnGerarID"]');
-      if (!gerar) return erro(it, 'Botão Gerar não encontrado.');
-      mudar(it, 'conferir'); avisar(it, '👉 Clique em Gerar no BB');
-      gerar.style.outline = '4px solid #ffb900'; gerar.style.outlineOffset = '3px';
-      gerar.scrollIntoView({ block: 'center' });
-      faixa(esc(it.titulo) + ' – R$ ' + esc(it.valor) + '<br>Confira e clique em <u>Gerar</u> (botão contornado em amarelo).', VERDE);
-      vigiarJanela(it);
-      gerar.addEventListener('click', function () {
-        mudar(it, 'gerada');
-        avisar(it, 'Guia gerada no BB – baixe o PDF na janela que abriu', 'an', { gerada: true });
-        faixa('Guia gerada. A janela do BB abre com o PDF: clique em ⬇ para baixar. Já vou para a próxima…', VERDE);
-        timerGerar = setTimeout(function () { if (it.estado === 'gerada' && itens[atual] === it) proximo(); }, 8000);
+      var cont = botaoContinuar(d);
+      if (!cont) return erro(it, 'Botão Continuar não encontrado.');
+      mudar(it, 'conferir'); avisar(it, '👉 Confira e clique em Continuar no BB');
+      cont.style.outline = '4px solid #ffb900'; cont.style.outlineOffset = '3px';
+      cont.scrollIntoView({ block: 'center' });
+      faixa(esc(it.titulo) + ' – R$ ' + esc(it.valor) + '<br>Confira os dados e clique em <u>CONTINUAR</u> (botão contornado em amarelo).' +
+        (it.avisoForm ? '<br><small>O BB tinha recusado: ' + esc(it.avisoForm) + ' – já corrigi.</small>' : ''), VERDE);
+      cont.addEventListener('click', function () {
+        if (it.estado !== 'conferir') return;
+        mudar(it, 'enviado'); avisar(it, 'Enviado ao BB…');
+        faixa('Enviando ao BB…');
       }, true);
     }
   }
 
-  // Tenta pegar o PDF da janela da guia: se o endereco puder ser lido daqui, manda direto ao SharePoint.
-  function vigiarJanela(it) {
-    try {
-      var w = frame.contentWindow, orig = w.open;
-      w.open = function (u) {
-        var win = orig.apply(this, arguments);
-        if (u) tentarPdf(it, String(u));
-        return win;
-      };
-    } catch (e) {}
-  }
-  async function tentarPdf(it, u) {
-    try {
-      var url = new URL(u, frame.contentWindow.location.href).href;
-      var r = await fetch(url, { credentials: 'include' });
-      var b = await r.arrayBuffer(), v = new Uint8Array(b, 0, 5);
-      if (String.fromCharCode.apply(null, v) !== '%PDF-') return;
-      window.opener.postMessage({ gdj: 'pdf', k: it.k, bytes: b }, SP_ORIGEM, [b]);
+  // ---------- comprovante: Imprimir Guia ----------
+  async function imprimirGuia(it, d) {
+    mudar(it, 'imprimindo');
+    avisar(it, 'Guia criada no BB – pegando o PDF…', 'an', { gerada: true });
+    faixa('Guia criada no BB. Pegando o PDF da guia…', VERDE);
+    var btn = botaoImprimirGuia(d);
+    if (!btn) { mudar(it, 'gerada'); faixa('Não achei o botão "Imprimir Guia". Clique nele no quadro, baixe a guia e depois clique em "⏭ Próxima guia".', VERMELHO); return; }
+    var bytes = null;
+    try { bytes = await pdfPorFormulario(btn); } catch (e) {}
+    if (!bytes) { try { bytes = await pdfPorJanela(btn); } catch (e) {} }
+    mudar(it, 'gerada');
+    if (bytes) {
+      salvarLocal(it, bytes);
+      try { window.opener.postMessage({ gdj: 'pdf', k: it.k, bytes: bytes.slice(0) }, SP_ORIGEM); } catch (e) {}
       avisar(it, 'PDF recebido, enviando ao SharePoint…', 'an', { gerada: true });
-    } catch (e) { }
+      faixa('✔ Guia baixada como "' + esc(it.guia || 'Guia.pdf') + '" e enviada ao SharePoint. Indo para a próxima…', VERDE);
+      setTimeout(function () { if (itens[atual] === it) proximo(); }, 3000);
+    } else {
+      avisar(it, 'Guia criada no BB – baixe o PDF na janela da guia e suba pelo 📥 ou 📎', 'an', { gerada: true });
+      faixa('Guia criada. Na janela da guia que abriu, clique em ⬇ para baixar (se não abriu, clique em "IMPRIMIR GUIA" no quadro). Depois clique em "⏭ Próxima guia".', VERDE);
+    }
+  }
+  function ehPdfBuf(b) { return b && b.byteLength > 4 && String.fromCharCode.apply(null, new Uint8Array(b, 0, 5)) === '%PDF-'; }
+  // Se o "Imprimir Guia" envia o formulario para outra janela, faz o mesmo envio aqui e fica com o PDF
+  async function pdfPorFormulario(btn) {
+    var form = btn.form;
+    if (!form) return null;
+    var alvo = btn.getAttribute('formtarget') || form.getAttribute('target') || '';
+    var oc = btn.getAttribute('onclick') || '';
+    if (!alvo && !/target|_blank/i.test(oc)) return null;
+    var fd = new FormData(form);
+    if (btn.name) fd.append(btn.name, btn.value || '');
+    var r = await fetch(form.action, { method: 'POST', body: new URLSearchParams(fd), credentials: 'include' });
+    var b = await r.arrayBuffer();
+    if (ehPdfBuf(b)) return b;
+    return pdfNoHtml(new TextDecoder('latin1').decode(b), form.action);
+  }
+  // Se o "Imprimir Guia" abre uma janela com window.open, descobre o endereço e baixa o PDF daqui
+  async function pdfPorJanela(btn) {
+    var w = frame.contentWindow, orig = w.open, url = null;
+    w.open = function (u) { url = u ? String(u) : url; return orig.apply(this, arguments); };
+    btn.click();
+    for (var i = 0; i < 25 && !url; i++) await sleep(200);
+    if (!url) return null;
+    var abs = new URL(url, w.location.href);
+    if (abs.origin !== location.origin) return null; // outro site: o navegador não deixa ler; a pessoa baixa na janela
+    var r = await fetch(abs.href, { credentials: 'include' });
+    var b = await r.arrayBuffer();
+    if (ehPdfBuf(b)) return b;
+    return pdfNoHtml(new TextDecoder('latin1').decode(b), abs.href);
+  }
+  async function pdfNoHtml(html, base) {
+    var m = /(?:window\.open|location\.href\s*=|href=)\s*\(?\s*['"]([^'"]+?(?:\.pdf|[Gg]uia|[Bb]oleto|[Ii]mprim)[^'"]*)['"]/.exec(html);
+    if (!m) return null;
+    var u = new URL(m[1].replace(/&amp;/g, '&'), base);
+    if (u.origin !== location.origin) return null;
+    var b = await (await fetch(u.href, { credentials: 'include' })).arrayBuffer();
+    return ehPdfBuf(b) ? b : null;
+  }
+  function salvarLocal(it, bytes) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    a.download = it.guia || ('Guia ' + it.titulo.replace(/\//g, '-') + '.pdf');
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
   }
 
   // ---------- começa ----------

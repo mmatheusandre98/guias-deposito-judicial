@@ -123,7 +123,7 @@
   <p class="quando">Sempre que houver PD sem guia. Uma ou várias de uma vez.</p>
 
   <div class="fluxo">
-    <div>1. Busca PDs sem guia</div><div>2. Lê o ID na guia mãe</div><div class="voce">3. Você: captcha</div><div class="voce">4. Você: Gerar e baixar</div><div>5. Sobe no SharePoint</div>
+    <div>1. Busca PDs sem guia</div><div>2. Lê o ID na guia mãe</div><div class="voce">3. Você: captcha</div><div class="voce">4. Você: Continuar</div><div>5. Imprime, baixa e sobe a guia</div>
   </div>
 
   <div class="passo"><div class="b">1</div><div class="c">
@@ -150,10 +150,10 @@
     <p>Para cada guia, a sua parte é:</p>
     <ul>
       <li><b>Faixa amarela:</b> marque <b>"Não sou um robô"</b>. O script cola o ID e preenche todo o formulário sozinho.</li>
-      <li><b>Faixa verde:</b> confira o valor e clique em <b>Gerar</b> (botão contornado em amarelo).</li>
-      <li>Abre a janela do BB com a guia: clique em <b>⬇</b> para <b>baixar o PDF</b>. Pode deixar as janelas abertas e baixar depois.</li>
+      <li><b>Faixa verde:</b> confira os dados e clique em <b>CONTINUAR</b> (botão contornado em amarelo). O CNPJ já vai no formato <code>03.066.219/0001-81</code>.</li>
+      <li>Aparece o <b>Comprovante de Pré-Cadastramento</b>. O script clica em <b>IMPRIMIR GUIA</b>, salva o PDF na pasta Downloads com o nome da PD (<code>… - Guia.pdf</code>), manda para o SharePoint e passa para a próxima guia.</li>
     </ul>
-    <p>Logo depois do Gerar, o script já passa para a próxima guia da fila.</p>
+    <p>Se o BB abrir a guia numa janela à parte, o script não consegue pegar o PDF sozinho. Nesse caso, clique em <b>⬇</b> nessa janela para baixar e depois em <b>⏭ Próxima guia</b>. As guias baixadas assim sobem pela parte 3.</p>
   </div></div>
 
   <h3>O que ele preenche no BB</h3>
@@ -171,7 +171,7 @@
   <div class="faixas">
     <div class="faixa" style="background:#0b5cad">Abrindo o BB… / preenchendo…<small>Azul: o script está trabalhando.</small></div>
     <div class="faixa" style="background:#8a6d00">Marque "Não sou um robô"<small>Amarela: sua vez – captcha.</small></div>
-    <div class="faixa" style="background:#107c10">Confira e clique em Gerar<small>Verde: sua vez – conferir e gerar.</small></div>
+    <div class="faixa" style="background:#107c10">Confira e clique em CONTINUAR<small>Verde: sua vez – conferir e continuar.</small></div>
     <div class="faixa" style="background:#a4262c">Erro em … – seguindo para a próxima<small>Vermelha: aquela guia não foi gerada. O motivo aparece também no painel do SharePoint.</small></div>
   </div>
 </section>
@@ -214,7 +214,7 @@
     <p>Na primeira vez ele deixa tentar de novo, porque o captcha pode ter vencido. Se repetir, confira a <b>Justiça</b> e o <b>ID</b> na linha do painel e emita de novo.</p></details>
   <details><summary>"O processo da tela não é o …"</summary>
     <p>Trava de segurança: o ID levou a outro processo. <b>Nada foi gerado.</b> Confira se a guia mãe da pasta é desse processo.</p></details>
-  <details><summary>A janela da guia não abriu ao clicar em Gerar</summary>
+  <details><summary>A janela da guia não abriu depois do "Imprimir Guia"</summary>
     <p>O navegador bloqueou o pop-up. Permita pop-ups do site do BB (parte 1, passo c) e confira no BB se a guia foi gerada antes de emitir de novo. O painel avisa se você tentar emitir de novo uma guia que já foi gerada.</p></details>
   <details><summary>Atualizei a página do BB e a fila sumiu</summary>
     <p>Clique em <b>▶ Preencher BB</b> de novo. As guias já geradas ficam marcadas no painel do SharePoint. Desmarque essas e emita de novo só as que faltam.</p></details>
@@ -228,7 +228,7 @@
       <li><b>Pendente</b> = PD sem nenhum arquivo "Guia" da <b>mesma competência</b> nas pastas de ano do processo. PDs anuladas ou canceladas são ignoradas.</li>
       <li>Logo antes de emitir, o painel <b>confere de novo</b> no SharePoint. Se um colega já subiu a guia, ele pula.</li>
       <li>No formulário do BB, confere se o <b>processo</b> é o mesmo da PD. Se não for, não preenche.</li>
-      <li>O captcha e o clique em <b>Gerar</b> são sempre seus.</li>
+      <li>O captcha e o clique em <b>Continuar</b> (que cria a guia no BB) são sempre seus.</li>
       <li>Nunca sobrescreve arquivo no SharePoint. A lista só é entregue para o site do BB.</li>
     </ul>
   </div>

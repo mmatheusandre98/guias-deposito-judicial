@@ -13,7 +13,7 @@ A versão completa, com figuras, está na página do projeto (`index.html`, publ
 1. No SharePoint RP Pag, clique em **🏦 Guias BB** → **🔎 Buscar PDs sem guia** (cerca de 30 s).
 2. Escolha a **Competência**, confira a coluna **Justiça**, marque as PDs e clique em **▶ Emitir selecionadas**. Abre uma aba do BB.
 3. Na aba do BB, clique em **▶ Preencher BB**.
-4. Para cada guia: faixa **amarela** → marque "Não sou um robô"; faixa **verde** → confira e clique em **Gerar**; na janela que abrir, clique em ⬇ para **baixar o PDF**.
+4. Para cada guia: faixa **amarela** → marque "Não sou um robô"; faixa **verde** → confira e clique em **CONTINUAR**. No comprovante, o script clica em **IMPRIMIR GUIA**, salva o PDF como `… - Guia.pdf`, manda ao SharePoint e passa para a próxima. Se a guia abrir numa janela à parte, baixe por lá (⬇) e clique em **⏭ Próxima guia**.
 
 ## 3. Subir no SharePoint
 
@@ -39,7 +39,7 @@ Para uma guia só, use o 📎 da linha.
 - Pendente = PD sem arquivo "Guia" da mesma competência no processo.
 - Antes de emitir, confere de novo no SharePoint (pula se um colega já subiu).
 - Confere o processo na tela do BB antes de preencher.
-- Captcha e Gerar sempre ficam com você.
+- Captcha e Continuar sempre ficam com você.
 - Nunca sobrescreve arquivo no SharePoint.
 - Fora do automático: guias da CAIXA e PDs com "Vinc. 1/Vinc. 2" no mesmo mês.
 

@@ -9,7 +9,7 @@
   var BB_INICIO = BB_ORIGEM + '/portalbb/djo/id/IdDeposito,802,0,0,2,0,1.bbx';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.0.0';
+  var VERSAO = '2.1.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -371,7 +371,7 @@
           if (!m.id) { status(l, m.caixa ? 'Guia mãe da CAIXA – fazer à mão' : 'ID não encontrado na guia mãe – digite o ID e emita de novo', 'er'); continue; }
         }
         if (!l.tipo) { status(l, 'Escolha Estadual ou Trabalhista e emita de novo', 'er'); continue; }
-        itens.push({ k: l.chave, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, tipo: l.tipo, idMae: l.idMae, valor: l.valor, valorBB: l.valor.replace(/\./g, ''), obs: obs(l.comp) });
+        itens.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, tipo: l.tipo, idMae: l.idMae, valor: l.valor, valorBB: l.valor.replace(/\./g, ''), obs: obs(l.comp) });
         status(l, 'Na fila do BB', 'an');
       } catch (e) { status(l, 'Erro: ' + e.message, 'er'); }
     }
@@ -413,6 +413,12 @@
   });
 
   // ---------- subir guias baixadas ----------
+  function baixarLocal(nome, bytes) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    a.download = nome; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
+  }
   function anexarUm(l) {
     var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.pdf,application/pdf';
     inp.onchange = async function () {
@@ -463,7 +469,7 @@
       h += '<tr><td>' + esc(e.arq.name) + (e.ok ? '' : ' <span class="gdj_er">(não é PDF)</span>') + '</td><td><select data-i="' + i + '">' + ops + '</select>' +
         (e.pela === 'ordem' ? ' <span class="gdj_an" title="Não deu para ler o texto do PDF; foi pela ordem em que as guias foram geradas">confira</span>' : '') + '</td><td class="upst" data-i="' + i + '"></td></tr>';
     });
-    h += '</table><button class="gdj_btn" id="gdj_enviarUp">⬆ Enviar ' + envios.length + (envios.length === 1 ? ' guia' : ' guias') + ' ao SharePoint</button> <button class="gdj_btn sec" id="gdj_cancUp">Cancelar</button><hr>';
+    h += '</table><label style="display:block;margin:0 0 8px"><input type="checkbox" id="gdj_copiaLocal" checked> Baixar também uma cópia de cada guia com o nome certo (… - Guia.pdf)</label><button class="gdj_btn" id="gdj_enviarUp">⬆ Enviar ' + envios.length + (envios.length === 1 ? ' guia' : ' guias') + ' ao SharePoint</button> <button class="gdj_btn sec" id="gdj_cancUp">Cancelar</button><hr>';
     $('gdj_upArea').innerHTML = h;
     Array.prototype.forEach.call($('gdj_upArea').querySelectorAll('select[data-i]'), function (s) {
       var e = envios[+s.dataset.i];
@@ -482,6 +488,7 @@
       vistos[e.l.chave] = 1;
     }
     $('gdj_enviarUp').disabled = true;
+    var copia = $('gdj_copiaLocal') && $('gdj_copiaLocal').checked;
     for (var j = 0; j < envios.length; j++) {
       var x = envios[j], td = $('gdj_upArea').querySelector('.upst[data-i="' + j + '"]');
       if (!x.l || !x.ok) { td.innerHTML = '<span class="gdj_an">pulado</span>'; continue; }
@@ -489,6 +496,7 @@
       try {
         await subir(x.l.anoId, x.l.guia, x.u8);
         x.l.sel = false; x.l.gerada = true; status(x.l, '✔ Guia salva no SharePoint', 'ok');
+        if (copia) baixarLocal(x.l.guia, x.u8);
         td.innerHTML = '<span class="gdj_ok">✔ ' + esc(x.l.guia.slice(-40)) + '</span>';
       } catch (err) { td.innerHTML = '<span class="gdj_er">' + esc(err.message) + '</span>'; }
     }
