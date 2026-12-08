@@ -93,7 +93,7 @@
     }
     atual = -1; desenharLista();
     var n = itens.filter(function (x) { return x.estado === 'gerada'; }).length;
-    faixa('Pronto: ' + n + ' guia(s) gerada(s). Baixe os PDFs nas janelas do BB que abriram e, no SharePoint, use "📥 Subir guias baixadas".', VERDE);
+    faixa('Pronto: ' + n + ' guia(s) gerada(s). Se alguma guia não foi baixada sozinha, baixe-a na janela do BB e, no SharePoint, use "📥 Subir guias baixadas".', VERDE);
   }
   function erro(it, msg) {
     mudar(it, 'erro', msg);
@@ -262,15 +262,21 @@
   }
 
   // ---------- comprovante: Imprimir Guia ----------
+  // O BB abre a guia (PDF) numa janela nova. Antes de clicar, o script "escuta" como essa janela
+  // seria aberta (window.open, formulario com target ou link com target) e busca o mesmo PDF daqui,
+  // para salvar com o nome da PD. Se nao conseguir, deixa a janela abrir normalmente.
+  var diag = [];
+  function anota(s) { diag.push(new Date().toTimeString().slice(0, 8) + ' ' + s); }
   async function imprimirGuia(it, d) {
     mudar(it, 'imprimindo');
     avisar(it, 'Guia criada no BB – pegando o PDF…', 'an', { gerada: true });
     faixa('Guia criada no BB. Pegando o PDF da guia…', VERDE);
+    diag = [];
     var btn = botaoImprimirGuia(d);
-    if (!btn) { mudar(it, 'gerada'); faixa('Não achei o botão "Imprimir Guia". Clique nele no quadro, baixe a guia e depois clique em "⏭ Próxima guia".', VERMELHO); return; }
+    if (!btn) { mudar(it, 'gerada'); anota('botao nao achado'); falhou(it, 'Não achei o botão "Imprimir Guia". Clique nele no quadro e baixe a guia pela setinha ⬇.'); return; }
+    anota('botao: ' + btn.outerHTML.slice(0, 400));
     var bytes = null;
-    try { bytes = await pdfPorFormulario(btn); } catch (e) {}
-    if (!bytes) { try { bytes = await pdfPorJanela(btn); } catch (e) {} }
+    try { bytes = await capturarClique(btn); } catch (e) { anota('erro: ' + e.message); }
     mudar(it, 'gerada');
     if (bytes) {
       salvarLocal(it, bytes);
@@ -279,46 +285,119 @@
       faixa('✔ Guia baixada como "' + esc(it.guia || 'Guia.pdf') + '" e enviada ao SharePoint. Indo para a próxima…', VERDE);
       setTimeout(function () { if (itens[atual] === it) proximo(); }, 3000);
     } else {
-      avisar(it, 'Guia criada no BB – baixe o PDF na janela da guia e suba pelo 📥 ou 📎', 'an', { gerada: true });
-      faixa('Guia criada. Na janela da guia que abriu, clique em ⬇ para baixar (se não abriu, clique em "IMPRIMIR GUIA" no quadro). Depois clique em "⏭ Próxima guia".', VERDE);
+      avisar(it, 'Guia criada no BB – baixe o PDF na janela da guia e suba pelo 📥', 'an', { gerada: true });
+      falhou(it, 'Guia criada, mas o BB não deixou o script pegar o PDF. Na janela da guia, clique na setinha ⬇ para baixar. Depois clique em "⏭ Próxima guia". No SharePoint, "📥 Subir guias baixadas" coloca o nome certo.');
     }
   }
+  function falhou(it, msg) {
+    faixa(esc(msg) + '<br><button id="gdjb_diag" style="margin-top:6px;padding:4px 10px;border-radius:4px;border:0;cursor:pointer">📋 Copiar diagnóstico (mande para o Claude)</button>', VERDE);
+    var b = $('gdjb_diag');
+    if (b) b.onclick = function () {
+      var t = 'GDJ-DIAG v2.2\n' + diag.join('\n');
+      try { navigator.clipboard.writeText(t).then(function () { b.textContent = '✔ Copiado'; }, function () { prompt('Copie:', t); }); } catch (e) { prompt('Copie:', t); }
+    };
+  }
   function ehPdfBuf(b) { return b && b.byteLength > 4 && String.fromCharCode.apply(null, new Uint8Array(b, 0, 5)) === '%PDF-'; }
-  // Se o "Imprimir Guia" envia o formulario para outra janela, faz o mesmo envio aqui e fica com o PDF
-  async function pdfPorFormulario(btn) {
-    var form = btn.form;
-    if (!form) return null;
-    var alvo = btn.getAttribute('formtarget') || form.getAttribute('target') || '';
-    var oc = btn.getAttribute('onclick') || '';
-    if (!alvo && !/target|_blank/i.test(oc)) return null;
-    var fd = new FormData(form);
-    if (btn.name) fd.append(btn.name, btn.value || '');
-    var r = await fetch(form.action, { method: 'POST', body: new URLSearchParams(fd), credentials: 'include' });
+  function alvoNovo(t) { t = (t || '').toLowerCase(); return !!t && t !== '_self' && t !== '_top' && t !== '_parent'; }
+  // busca uma URL (GET ou POST) e devolve o PDF, olhando tambem dentro de HTML (embed/iframe/link)
+  async function buscarPdf(url, opcoes, nivel) {
+    var u = new URL(url, frame.contentWindow.location.href);
+    var r;
+    if (u.origin !== location.origin) {
+      // outro site do BB: so da para ler se ele permitir (CORS); tenta com e sem login
+      anota('outro site: ' + u.origin + u.pathname);
+      try { r = await fetch(u.href, Object.assign({ credentials: 'include', mode: 'cors' }, opcoes || {})); }
+      catch (e) { try { r = await fetch(u.href, Object.assign({ credentials: 'omit', mode: 'cors' }, opcoes || {})); } catch (e2) { anota('o navegador bloqueou a leitura (CORS)'); return null; } }
+    } else r = await fetch(u.href, Object.assign({ credentials: 'include' }, opcoes || {}));
     var b = await r.arrayBuffer();
+    anota((opcoes && opcoes.method || 'GET') + ' ' + u.pathname + ' -> ' + r.status + ' ' + (r.headers.get('content-type') || '') + ' ' + b.byteLength + 'b final=' + r.url);
     if (ehPdfBuf(b)) return b;
-    return pdfNoHtml(new TextDecoder('latin1').decode(b), form.action);
+    if ((nivel || 0) >= 2) return null;
+    var html = new TextDecoder('latin1').decode(b);
+    var re = /(?:src|href|data|action)\s*=\s*["']([^"']+)["']|(?:window\.open|location(?:\.href)?\s*=|location\.replace)\s*\(?\s*["']([^"']+)["']/gi, m, vistos = {};
+    while ((m = re.exec(html))) {
+      var c = (m[1] || m[2] || '').replace(/&amp;/g, '&');
+      if (!c || vistos[c] || /^(#|javascript:|mailto:|data:)/i.test(c) || /\.(css|js|png|gif|jpe?g|ico|svg)(\?|$)/i.test(c)) continue;
+      vistos[c] = 1;
+      if (!/pdf|guia|boleto|imprim|relat|report|download|arquivo|servlet|document/i.test(c)) continue;
+      anota('dentro do HTML: ' + c.slice(0, 200));
+      var x = await buscarPdf(new URL(c, r.url).href, null, (nivel || 0) + 1).catch(function (e) { anota('falha: ' + e.message); return null; });
+      if (x) return x;
+    }
+    return null;
   }
-  // Se o "Imprimir Guia" abre uma janela com window.open, descobre o endereço e baixa o PDF daqui
-  async function pdfPorJanela(btn) {
-    var w = frame.contentWindow, orig = w.open, url = null;
-    w.open = function (u) { url = u ? String(u) : url; return orig.apply(this, arguments); };
-    btn.click();
-    for (var i = 0; i < 25 && !url; i++) await sleep(200);
-    if (!url) return null;
-    var abs = new URL(url, w.location.href);
-    if (abs.origin !== location.origin) return null; // outro site: o navegador não deixa ler; a pessoa baixa na janela
-    var r = await fetch(abs.href, { credentials: 'include' });
-    var b = await r.arrayBuffer();
-    if (ehPdfBuf(b)) return b;
-    return pdfNoHtml(new TextDecoder('latin1').decode(b), abs.href);
+  function entradas(form, extra) {
+    var fd = new FormData(form), p = new URLSearchParams();
+    fd.forEach(function (v, k) { if (typeof v === 'string') p.append(k, v); });
+    (extra || []).forEach(function (kv) { p.append(kv[0], kv[1]); });
+    return p;
   }
-  async function pdfNoHtml(html, base) {
-    var m = /(?:window\.open|location\.href\s*=|href=)\s*\(?\s*['"]([^'"]+?(?:\.pdf|[Gg]uia|[Bb]oleto|[Ii]mprim)[^'"]*)['"]/.exec(html);
-    if (!m) return null;
-    var u = new URL(m[1].replace(/&amp;/g, '&'), base);
-    if (u.origin !== location.origin) return null;
-    var b = await (await fetch(u.href, { credentials: 'include' })).arrayBuffer();
-    return ehPdfBuf(b) ? b : null;
+  function capturarClique(btn) {
+    var w = frame.contentWindow, d = w.document, F = w.HTMLFormElement.prototype;
+    var origOpen = w.open, origSubmit = F.submit, pedido = null, janela = null;
+    return new Promise(function (fim) {
+      var acabou = false;
+      function restaura() { w.open = origOpen; F.submit = origSubmit; d.removeEventListener('submit', aoSubmit, true); d.removeEventListener('click', aoLink, true); }
+      function termina(b) { if (acabou) return; acabou = true; restaura(); fim(b); }
+      function tenta(p) {
+        pedido = p;
+        buscarPdf(p.url, p.opcoes).then(function (b) {
+          if (b) { try { if (janela) janela.close(); } catch (e) {} return termina(b); }
+          if (p.reenviar) { anota('reenviando para a janela normal'); try { p.reenviar(); } catch (e) {} }
+          termina(null);
+        }, function (e) { anota('falha: ' + e.message); if (p.reenviar) try { p.reenviar(); } catch (e2) {} termina(null); });
+      }
+      // 1) window.open(url)
+      w.open = function (u) {
+        anota('window.open: ' + (u || '(vazio)'));
+        janela = origOpen.apply(this, arguments);
+        if (u && !pedido) tenta({ url: String(u) });
+        return janela;
+      };
+      // 2) formulario enviado para outra janela (JSF commandLink/commandButton com target)
+      function deForm(form, extra) {
+        var alvo = (extra && extra.alvo) || form.getAttribute('target') || '';
+        if (!alvoNovo(alvo)) return null;
+        var body = entradas(form, extra && extra.kv), acao = form.action, met = (form.method || 'post').toUpperCase();
+        anota('formulario para "' + alvo + '": ' + met + ' ' + acao + ' campos=' + Array.from(body.keys()).join(','));
+        return {
+          url: met === 'GET' ? acao + (acao.indexOf('?') < 0 ? '?' : '&') + body : acao,
+          opcoes: met === 'GET' ? null : { method: 'POST', body: body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
+          reenviar: function () {
+            var f2 = d.createElement('form'); f2.method = met; f2.action = acao; f2.target = '_blank'; f2.style.display = 'none';
+            body.forEach(function (v, k) { var i = d.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f2.appendChild(i); });
+            d.body.appendChild(f2); origSubmit.call(f2); f2.remove();
+          }
+        };
+      }
+      F.submit = function () {
+        var p = !pedido && deForm(this);
+        if (p) return tenta(p);
+        return origSubmit.apply(this, arguments);
+      };
+      function aoSubmit(ev) {
+        var form = ev.target, sub = ev.submitter;
+        var alvo = (sub && sub.getAttribute('formtarget')) || '';
+        var p = !pedido && deForm(form, { alvo: alvo, kv: sub && sub.name ? [[sub.name, sub.value || '']] : [] });
+        if (p) { ev.preventDefault(); tenta(p); }
+      }
+      // 3) link com target=_blank
+      function aoLink(ev) {
+        var a = ev.target.closest && ev.target.closest('a[href]');
+        if (!a || pedido) return;
+        var h = a.getAttribute('href') || '';
+        if (!alvoNovo(a.getAttribute('target')) || /^(#|javascript:)/i.test(h)) return;
+        anota('link: ' + h);
+        ev.preventDefault();
+        tenta({ url: a.href, reenviar: function () { origOpen.call(w, a.href, '_blank'); } });
+      }
+      d.addEventListener('submit', aoSubmit, true);
+      d.addEventListener('click', aoLink, true);
+      btn.click();
+      // se nada foi pego em 6 s, desiste (a janela do BB abre normalmente)
+      setTimeout(function () { if (!pedido) { anota('nada interceptado em 6s'); termina(null); } }, 6000);
+      setTimeout(function () { anota('tempo esgotado'); termina(null); }, 45000);
+    });
   }
   function salvarLocal(it, bytes) {
     var a = document.createElement('a');
