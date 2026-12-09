@@ -6,7 +6,7 @@
 // Continuar -> "Li e concordo" + Confirmar (pessoa) -> o PDF do boleto vem na resposta da CAIXA ->
 // salvo com o nome da PD ("... - Guia.pdf") e enviado ao SharePoint -> proxima.
 (function () {
-  var VERSAO = '1.0.1';
+  var VERSAO = '1.1.0';
   var SP_ORIGEM = 'https://rioprevidenciarjgovbr.sharepoint.com';
   var DEP = { cnpj: '03066219000181', tel: '21385033500' };
   if (location.hostname !== 'novodepositojudicial.caixa.gov.br') {
@@ -156,9 +156,10 @@
     var it = itens[atual]; if (!it) return;
     var j = null;
     try { j = typeof x.response === 'object' && x.response ? x.response : JSON.parse(x.responseText); } catch (e) {}
-    if (!j || x.status !== 200) {
-      var msg = j && (j.deMensagem || (j.retorno && j.retorno.deMensagem) || j.message) || ('a CAIXA respondeu ' + x.status);
-      return erro(it, 'A CAIXA não gerou a guia: ' + msg);
+    var ret = j && j.retorno;
+    if (!j || x.status !== 200 || (!j.id && !j.boleto) || (ret && ret.nuRetorno != null && Number(ret.nuRetorno) !== 1)) {
+      var msg = j && ((ret && (ret.deDetalheMensagem || ret.deMensagem)) || j.deMensagem || j.message || j.mensagem) || ('a CAIXA respondeu ' + x.status);
+      return erro(it, 'A CAIXA não gerou a guia: ' + String(msg).slice(0, 200));
     }
     var b64 = j.boleto || j.guiaDepositoJudicial || '';
     it.idDeposito = j.id || '';
@@ -245,13 +246,20 @@
       }
       return;
     }
-    // 5) formulario do deposito
+    // 5) formulario do deposito (so em deposito em continuacao: nunca abre conta nova)
     var selDep = $('selectDepositante');
     if (selDep && visivel(selDep)) {
-      if (it.estado === 'form' || it.estado === 'erro') return;
+      if (it.estado === 'form' || it.estado === 'erro' || it.estado === 'conferir' || it.estado === 'enviado') return;
+      var corpo = texto(document.body);
+      if (!/continuacao/i.test(location.pathname)) return erro(it, 'A CAIXA não achou conta judicial deste processo (a tela é de primeiro depósito, que abriria conta nova). Nada foi preenchido.');
+      if (digitos(corpo).indexOf(digitos(it.proc)) < 0) return erro(it, 'O processo da tela não é o ' + it.proc + '. Nada foi preenchido.');
       mudar(it, 'form'); faixa('Preenchendo os dados da guia…'); marcar(null);
-      var conta = (/Ag[êe]ncia\s+\d+\s+Op\.?\s*\d+\s+Conta\s+[\d-]+/i.exec(texto(document.body)) || [''])[0];
-      it.conta = conta;
+      var conta = (/Ag[êe]ncia\s+(\d+)\s+Op\.?\s*(\d+)\s+Conta\s+(\d+)-(\d)/i.exec(corpo) || null);
+      var contaTela = conta ? conta[0] : '';
+      var divergente = false;
+      if (conta && it.conta) {
+        divergente = Number(conta[1]) !== Number(it.conta.ag) || Number(conta[3]) !== Number(it.conta.nu) || conta[4] !== String(it.conta.dv);
+      }
       if (selDep.value !== 'Outros') { selDep.value = 'Outros'; evento(selDep, 'change'); await sleep(700); }
       var tel = $('in-telefone'), venc = $('in-vencimento'), val = $('in-valor'), obs = $('in-observacao');
       if (!tel || !venc || !val) return erro(it, 'Não achei os campos do formulário da CAIXA.');
@@ -262,12 +270,23 @@
       await sleep(300);
       if (!(await preencherCnpj())) return erro(it, 'A CAIXA não aceitou o CNPJ do depositante. Preencha 03.066.219/0001-81 e clique na lupa.');
       await sleep(500);
+      // confere o que ficou nos campos antes de seguir
+      if (digitos(val.value) !== digitos(it.valor)) return erro(it, 'O valor ficou ' + val.value + ' em vez de ' + it.valor + '. Corrija o valor e clique em Continuar.');
+      if (digitos(tel.value) !== DEP.tel) return erro(it, 'O telefone não ficou certo. Corrija para (21) 3850-33500 e clique em Continuar.');
       var cont = botao(/^Continuar$/i);
       if (!cont || cont.disabled) {
         var ruins = Array.prototype.slice.call(document.querySelectorAll('.ng-invalid[id]')).filter(visivel).map(function (e) { return e.id.replace('in-', ''); });
         return erro(it, 'Faltou algum dado no formulário' + (ruins.length ? ' (' + ruins.join(', ') + ')' : '') + '.');
       }
-      faixa('Dados preenchidos (' + esc(conta) + '). Indo para a confirmação…');
+      if (divergente) {
+        // conta diferente da guia mae: preenche, mas nao segue sozinho
+        marcar(cont);
+        avisar(it, 'Conta da CAIXA diferente da guia mãe – confira', 'er');
+        faixa('Atenção: a CAIXA mostra ' + esc(contaTela) + ', mas a guia mãe é da conta ' + esc(it.conta.ag + '.' + it.conta.op + '.' + it.conta.nu + '-' + it.conta.dv) +
+          '.<br>Confira. Se estiver certo, clique em Continuar na tela; senão, "⏭ Pular esta".', VERMELHO);
+        return;
+      }
+      faixa('Dados preenchidos (' + esc(contaTela || 'conta do processo') + '). Indo para a confirmação…');
       cont.click();
       await sleep(1500);
       return;

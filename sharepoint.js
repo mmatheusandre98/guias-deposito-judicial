@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.4.0';
+  var VERSAO = '2.5.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -107,7 +107,7 @@
     var r = await fetch(url, { method: 'POST', headers: { Accept: H.Accept, 'X-RequestDigest': dig }, body: bytes, credentials: 'include' });
     if (!r.ok) {
       var t = await r.text();
-      if (/exist|já existe/i.test(t)) throw new Error('já existe um arquivo com esse nome na pasta');
+      if (/exist|já existe/i.test(t)) throw new Error('já existe um arquivo "' + nome + '" na pasta (nada foi substituído)');
       throw new Error('upload ' + r.status);
     }
     var j = await r.json().catch(function () { return {}; });
@@ -193,18 +193,33 @@
   function obs(c) {
     return (cfg().acento ? 'Retenção na Folha de Pagto competência ' : 'Retencao na Folha de Pagto competencia ') + c.mm + ' ' + c.aaaa;
   }
+  // Plano B quando o texto do PDF nao da para ler: pergunta a busca do proprio SharePoint
+  // (ela le o PDF por dentro) se a guia tem o codigo da CAIXA (104-0)
+  async function maeEhCaixaPelaBusca(fileId) {
+    try {
+      var f = await api("web/GetFileById('" + fileId + "')?$select=ServerRelativeUrl");
+      var q = "'\"104-0\" path:\"" + (location.origin + f.ServerRelativeUrl).replace(/"/g, '').replace(/'/g, "''") + "\"'";
+      var j = await api("search/query?querytext=" + encodeURIComponent(q) + "&rowlimit=1&selectproperties='Path'");
+      return ((((j.PrimaryQueryResult || {}).RelevantResults || {}).Table || {}).Rows || []).length > 0;
+    } catch (e) { return false; }
+  }
   async function lerMae(fileId) {
-    var cache = lerLS('gdj_ids2', {}) || {};
+    var cache = lerLS('gdj_ids3', {}) || {};
     if (cache[fileId] && (cache[fileId].id || cache[fileId].caixa)) return cache[fileId];
     var txt = await textoPdf(await baixarArquivo(fileId));
     var m = /\bID(?:\s*Nr\.?)?\s*:?\s*(\d{15,19})\b/i.exec(txt);
     // guia da CAIXA tambem tem "ID" (para TED), entao o banco vem antes do ID
-    var caixa = /\b104-0\b|CAIXA ECON/i.test(txt);
+    var bb = /\b001-9\b|BANCO DO BRASIL/i.test(txt);
+    var caixa = /\b104-0\b|CAIXA ECON/i.test(txt) && !(bb && m);
+    if (!m && !caixa && !bb) caixa = await maeEhCaixaPelaBusca(fileId);
+    // conta judicial da CAIXA (ex.: 2732.042.04906896-3) para conferir na tela da CAIXA
+    var mc = /\b(\d{4})\s*[.\/]\s*(\d{3})\s*[.\/]\s*(\d{8})\s*-\s*(\d)\b/.exec(txt);
+    var conta = caixa && mc ? { ag: mc[1], op: mc[2], nu: mc[3], dv: mc[4] } : null;
     var tipo = /TRIBUNAL REGIONAL DO TRABALHO|TRT\s+\d|JUSTI[ÇC]A DO TRABALHO|VARA DO TRABALHO/i.test(txt) ? 'T'
       : /JUSTI[ÇC]A FEDERAL|TRIBUNAL REGIONAL FEDERAL|\bTRF\b|SE[ÇC][ÃA]O JUDICI[ÁA]RIA/i.test(txt) ? 'F'
       : /TRIBUNAL DE JUSTI[ÇC]A|JUSTI[ÇC]A DO ESTADO/i.test(txt) ? 'E' : '';
-    var res = { id: m && !caixa ? m[1] : '', tipo: tipo, caixa: caixa };
-    if (res.id || res.caixa) { cache[fileId] = res; gravarLS('gdj_ids2', cache); }
+    var res = { id: m && !caixa ? m[1] : '', tipo: tipo, caixa: caixa, conta: conta };
+    if (res.id || res.caixa) { cache[fileId] = res; gravarLS('gdj_ids3', cache); }
     return res;
   }
 
@@ -280,7 +295,7 @@
   ['dragover', 'dragenter'].forEach(function (ev) { $('gdj_drop').addEventListener(ev, function (e) { e.preventDefault(); this.classList.add('over'); }); });
   $('gdj_drop').addEventListener('dragleave', function () { this.classList.remove('over'); });
   $('gdj_drop').addEventListener('drop', function (e) { e.preventDefault(); this.classList.remove('over'); receberArquivos(e.dataTransfer.files); });
-  window.__gdjSP = { abrir: function () { ov.style.display = 'flex'; } };
+  window.__gdjSP = { abrir: function () { ov.style.display = 'flex'; }, lerMae: lerMae }; // lerMae: para conferir uma guia mae pelo console
 
   function info(t) { $('gdj_info').textContent = t; }
 
@@ -374,7 +389,7 @@
   var TIPOS = { E: 'Estadual', T: 'Trabalhista', F: 'Federal' };
   function desenhar() {
     if (!linhas.length) { $('gdj_lista').innerHTML = '<p style="padding:20px 0">Nenhuma PD sem guia encontrada.</p>'; atualizaBotoes(); return; }
-    var h = '<table id="gdj_tab"><tr><th></th><th>Nome / processo</th><th>Comp.</th><th>Valor</th><th>Justiça</th><th>ID da guia mãe</th><th>Situação</th><th></th></tr>';
+    var h = '<table id="gdj_tab"><tr><th></th><th>Nome / processo</th><th>Comp.</th><th>Valor</th><th>Justiça</th><th>Banco</th><th>ID da guia mãe</th><th>Situação</th><th></th></tr>';
     visiveis().forEach(function (l) {
       var off = !l.maeId;
       h += '<tr class="' + (off ? 'off' : '') + '" data-k="' + l.chave + '">' +
@@ -383,7 +398,8 @@
         (l.anoUrl ? ' <small><a href="' + esc(linkPasta(l.anoUrl)) + '" target="_blank" title="Pasta onde a guia vai ser salva">📂 ' + l.comp.aaaa + '</a></small>' : '') + '</td>' +
         '<td>' + l.comp.mm + '/' + l.comp.aaaa + '</td><td style="white-space:nowrap">R$ ' + esc(l.valor) + '</td>' +
         '<td><select class="tipo"><option value="">?</option>' + ['E', 'T', 'F'].map(function (t) { return '<option value="' + t + '"' + (l.tipo === t ? ' selected' : '') + '>' + TIPOS[t] + '</option>'; }).join('') + '</select></td>' +
-        '<td>' + (off ? '<span class="gdj_er">sem guia mãe</span>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
+        '<td><select class="banco" title="Banco da guia mãe (Auto = o painel lê na guia mãe)">' + [['', 'Auto'], ['BB', 'BB'], ['CAIXA', 'CAIXA']].map(function (b) { return '<option value="' + b[0] + '"' + ((l.bancoManual || '') === b[0] ? ' selected' : '') + '>' + b[1] + (b[0] === '' && l.banco ? ' (' + l.banco + ')' : '') + '</option>'; }).join('') + '</select></td>' +
+        '<td>' + (off ? '<span class="gdj_er">sem guia mãe</span>' : bancoDe(l) === 'CAIXA' ? '<small title="A CAIXA acha a conta pelo número do processo">' + (l.contaMae ? 'conta ' + esc(fmtConta(l.contaMae)) : 'conta pelo processo') + '</small>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
         '<td class="st ' + (l.stc ? 'gdj_' + l.stc : '') + '">' + htmlStatus(l) + '</td>' +
         '<td><button class="gdj_clip" title="Subir o PDF desta guia (já sai com o nome certo)">📎</button></td></tr>';
     });
@@ -392,11 +408,14 @@
       var l = porChave(tr.dataset.k);
       tr.querySelector('.sel').onchange = function () { l.sel = this.checked; atualizaBotoes(); };
       tr.querySelector('.tipo').onchange = function () { l.tipo = this.value; l.tipoManual = true; };
+      tr.querySelector('.banco').onchange = function () { l.bancoManual = this.value; desenhar(); };
       var idc = tr.querySelector('.id'); if (idc) idc.onchange = function () { l.idMae = digitos(this.value); };
       tr.querySelector('.gdj_clip').onclick = function () { anexarUm(l); };
     });
     atualizaBotoes();
   }
+  function bancoDe(l) { return l.bancoManual || l.banco || ''; }
+  function fmtConta(c) { return c ? c.ag + '.' + c.op + '.' + c.nu + '-' + c.dv : ''; }
   function porChave(k) { for (var i = 0; i < linhas.length; i++) if (linhas[i].chave === k) return linhas[i]; return null; }
   function htmlStatus(l) {
     var h = esc(l.st);
@@ -436,7 +455,7 @@
     if (!sel.length) return;
     var jaGeradas = sel.filter(function (l) { return l.gerada; });
     if (jaGeradas.length && !confirm('Atenção: ' + jaGeradas.map(function (l) { return l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa; }).join(', ') +
-      '\n\njá teve guia gerada no BB agora há pouco. Emitir de novo gera OUTRA guia.\nSe a guia já existe, cancele e suba o PDF pelo 📎. Emitir mesmo assim?')) return;
+      '\n\njá teve guia gerada no banco agora há pouco. Emitir de novo gera OUTRA guia.\nSe a guia já existe, cancele e suba o PDF pelo 📎. Emitir mesmo assim?')) return;
     // abre a aba agora, ainda no clique (senão o navegador bloqueia)
     abaBB = window.open('about:blank', 'gdj_bb');
     if (!abaBB) { alert('O navegador bloqueou a aba do banco. Permita pop-ups do SharePoint e clique de novo.'); return; }
@@ -449,16 +468,19 @@
       try {
         status(l, 'Conferindo o SharePoint…', 'an');
         if (!(await aindaSemGuia(l))) { status(l, 'Já tem guia dessa competência (pulei)', 'ok'); l.sel = false; continue; }
-        if (!l.idMae || !l.banco) {
+        var precisaLer = !l.banco || (bancoDe(l) === 'BB' && !l.idMae);
+        if (precisaLer && !(l.bancoManual === 'BB' && l.idMae)) {
           status(l, 'Lendo a guia mãe…', 'an');
           var m = await lerMae(l.maeId);
           l.banco = m.caixa ? 'CAIXA' : 'BB';
-          if (!l.idMae) l.idMae = m.id;
+          l.contaMae = m.conta || null;
+          if (!l.idMae && !m.caixa) l.idMae = m.id;
           if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
-          if (l.banco === 'BB' && !l.idMae) { status(l, 'ID não encontrado na guia mãe – digite o ID e emita de novo', 'er'); continue; }
         }
-        if (l.banco === 'CAIXA') {
-          itensCX.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, valor: l.valor, obs: obs(l.comp) });
+        if (bancoDe(l) === 'BB' && !l.idMae) { status(l, 'ID não encontrado na guia mãe – digite o ID (ou escolha o banco) e emita de novo', 'er'); continue; }
+        if (bancoDe(l) === 'CAIXA') {
+          if (!digitos(l.proc) || digitos(l.proc).length !== 20) { status(l, 'Número do processo incompleto no nome da pasta/PD – corrija e busque de novo', 'er'); continue; }
+          itensCX.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, valor: l.valor, obs: obs(l.comp), conta: l.contaMae || null });
           status(l, 'Na fila da CAIXA', 'an');
           continue;
         }
@@ -487,7 +509,7 @@
     var f = fila && filaCX ? (confirm('Copiar a lista do BB?\n\nOK = BB    Cancelar = CAIXA') ? fila : filaCX) : (fila || filaCX);
     if (!f) return;
     var txt = 'GDJ:' + JSON.stringify(f);
-    navigator.clipboard.writeText(txt).then(function () { alert('Lista copiada. Na aba do BB, clique em "▶ Preencher BB" e cole quando pedir.'); },
+    navigator.clipboard.writeText(txt).then(function () { alert('Lista copiada. Na aba do ' + (f === filaCX ? 'site da CAIXA, clique em "▶ Preencher CAIXA"' : 'BB, clique em "▶ Preencher BB"') + ' e cole quando pedir.'); },
       function () { prompt('Copie o texto abaixo (Ctrl+C):', txt); });
   }
 
@@ -503,15 +525,17 @@
     var l = d.k ? porChave(d.k) : null;
     if (d.gdj === 'status' && l) {
       if (d.gerada) l.gerada = true;
-      status(l, d.msg, d.cls || 'an');
+      if (l.arqUrl || l.subindo) return; // a guia ja esta indo/foi para o SharePoint: nao apaga o "✔"
+      status(l, String(d.msg || '').slice(0, 300), /^(ok|er|an|fi)$/.test(d.cls) ? d.cls : 'an');
     }
     if (d.gdj === 'pdf' && l && d.bytes) {
       var u8 = new Uint8Array(d.bytes);
-      if (!ehPdf(u8)) return;
+      if (!ehPdf(u8) || l.arqUrl || l.subindo) return; // nao sobe duas vezes
       if (!cfg().enviar) { l.sel = false; l.gerada = true; status(l, '✔ Guia gerada e baixada (envio ao SharePoint desligado)', 'ok'); return; }
+      l.gerada = true; l.subindo = true;
       status(l, 'Enviando ao SharePoint…', 'an');
-      salvarGuia(l, u8).then(function () {},
-        function (e) { status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – use o 📎', 'er'); });
+      salvarGuia(l, u8).then(function () { l.subindo = false; },
+        function (e) { l.subindo = false; status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – use o 📎', 'er'); });
     }
   });
 

@@ -158,10 +158,11 @@
     </ul>
     <p>Não clique você mesmo em IMPRIMIR GUIA: deixe o script clicar, senão ele não consegue pegar o PDF. Se mesmo assim a faixa disser que não conseguiu, baixe a guia pela setinha <b>⬇</b> da janela que abriu e clique em <b>⏭ Próxima guia</b>. As guias baixadas assim sobem com o nome certo pela parte 3. Nesse caso, clique também em <b>📋 Copiar diagnóstico</b> e mande o texto para quem mantém a ferramenta.</p>
     <h3 style="margin:18px 0 6px">Guias da CAIXA</h3>
-    <p>O painel descobre o banco pela guia mãe. As PDs de processos da CAIXA entram na <b>fila da CAIXA</b>: se só houver CAIXA, a aba que abre já é o site da CAIXA; se houver BB e CAIXA, termine o BB e clique em <b>🟦 Abrir CAIXA</b> no painel. Na aba da CAIXA, clique em <b>▶ Preencher CAIXA</b> (o painel dele fica no canto da tela). Para cada guia:</p>
+    <p>O painel descobre o banco pela guia mãe (coluna <b>Banco</b>: "Auto" lê sozinho; se errar, escolha BB ou CAIXA na linha). As PDs de processos da CAIXA entram na <b>fila da CAIXA</b>: se só houver CAIXA, a aba que abre já é o site da CAIXA; se houver BB e CAIXA, termine o BB e clique em <b>🟦 Abrir CAIXA</b> no painel. Na aba da CAIXA, clique em <b>▶ Preencher CAIXA</b> (o painel dele fica no canto da tela). Para cada guia:</p>
     <ul>
       <li>O script coloca o número do processo. <b>Você:</b> marque <b>Não sou um robô</b> (quando aparecer); o script clica em Consultar.</li>
       <li>O script escolhe <b>Depósitos Judiciais ou Recursais → Garantia de Juízo</b> e preenche: depositante <b>Outros</b>, CNPJ <code>03.066.219/0001-81</code>, telefone <code>(21) 3850-33500</code>, vencimento <b>30 dias</b> depois de hoje, valor da PD e a observação.</li>
+      <li>Travas: só preenche se a CAIXA achou a <b>conta do processo</b> (depósito em continuação; nunca abre conta nova), se o número do processo da tela é o da PD e confere valor e telefone. Se a conta da tela for diferente da conta da guia mãe, ele para e avisa em vermelho.</li>
       <li><b>Você:</b> na confirmação, confira (inclusive a conta judicial), marque <b>Li e concordo</b> e clique em <b>CONFIRMAR</b>.</li>
       <li>O script pega o PDF do boleto, salva como <code>… - Guia.pdf</code>, manda para o SharePoint e abre a próxima.</li>
     </ul>
@@ -216,8 +217,12 @@
   <h2><span class="n">4</span>Dúvidas e problemas</h2>
   <details><summary>Cliquei em "▶ Preencher BB" e ele pediu para colar uma lista</summary>
     <p>A aba do BB não foi aberta pelo painel (ou o painel foi fechado). Volte ao SharePoint, clique em <b>📋 Copiar lista</b> no painel e cole na caixa que o BB mostrou.</p></details>
-  <details><summary>"Guia mãe da CAIXA – fazer à mão"</summary>
-    <p>A guia mãe desse processo é da Caixa Econômica, não do BB. Essa guia continua manual.</p></details>
+  <details><summary>A guia mãe foi lida no banco errado</summary>
+    <p>Na coluna <b>Banco</b> da linha, troque "Auto" por <b>BB</b> ou <b>CAIXA</b> e emita de novo. No BB, se o ID não vier, digite o ID na coluna "ID da guia mãe".</p></details>
+  <details><summary>CAIXA: "a tela é de primeiro depósito" / "conta diferente da guia mãe"</summary>
+    <p>Trava de segurança. A CAIXA não achou conta judicial para o número do processo (ou achou outra conta). <b>Nada foi gerado.</b> Confira o número do processo e a guia mãe; se a conta estiver certa, clique em <b>Continuar</b> na tela da CAIXA, senão em <b>⏭ Pular esta</b>.</p></details>
+  <details><summary>Atualizei a página da CAIXA e o quadro sumiu</summary>
+    <p>Clique em <b>▶ Preencher CAIXA</b> de novo. Ele oferece continuar a lista de onde parou (as guias já geradas não são refeitas).</p></details>
   <details><summary>"ID não encontrado na guia mãe"</summary>
     <p>A guia mãe é escaneada ou tem outro formato. Abra o PDF, copie o número depois de <b>ID</b> (18 dígitos, começa com 08), cole na coluna <b>ID da guia mãe</b> e emita de novo.</p></details>
   <details><summary>"sem guia mãe"</summary>
