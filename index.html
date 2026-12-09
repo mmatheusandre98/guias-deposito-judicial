@@ -34,6 +34,7 @@
   .bm{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:8px;background:var(--azul);color:#fff!important;text-decoration:none;font-weight:600;font-size:16px;cursor:grab;box-shadow:0 3px 0 var(--azul-esc)}
   .bm:active{cursor:grabbing}
   .bm.bb{background:#c9a400;box-shadow:0 3px 0 #8a7000;color:#1d2733!important}
+  .bm.cx{background:#005ca9;box-shadow:0 3px 0 #003d70}
   .navegador{border:1px solid var(--borda);border-radius:10px;overflow:hidden;margin:12px 0 4px;background:#fff;font-size:13px}
   .navegador .barra{background:#eef2f7;padding:8px 12px;display:flex;gap:8px;align-items:center}
   .navegador .url{flex:1;background:#fff;border-radius:16px;padding:4px 12px;color:#6b7785}
@@ -80,8 +81,8 @@
 <div class="wrap">
 
 <div class="resumo">
-  <div><b>Parte 1 · uma vez só</b><span>Colocar os 2 botões nos favoritos</span></div>
-  <div><b>Parte 2 · SharePoint + BB</b><span>Escolher as PDs e emitir as guias</span></div>
+  <div><b>Parte 1 · uma vez só</b><span>Colocar os 3 botões nos favoritos</span></div>
+  <div><b>Parte 2 · SharePoint + BB/CAIXA</b><span>Escolher as PDs e emitir as guias</span></div>
   <div><b>Parte 3 · SharePoint</b><span>Subir as guias baixadas, já com o nome certo</span></div>
 </div>
 
@@ -101,17 +102,18 @@
     <div class="botoes">
       <a class="bm" href="#" data-src="sharepoint.js" title="Arraste para a barra de favoritos">🏦 Guias BB</a>
       <a class="bm bb" href="#" data-src="bb.js" title="Arraste para a barra de favoritos">▶ Preencher BB</a>
+      <a class="bm cx" href="#" data-src="caixa.js" title="Arraste para a barra de favoritos">▶ Preencher CAIXA</a>
     </div>
     <p class="legenda">Depois de arrastar, a barra fica assim:</p>
     <div class="navegador">
       <div class="barra"><span>←&nbsp; →&nbsp; ⟳</span><span class="url">rioprevidenciarjgovbr.sharepoint.com</span></div>
-      <div class="fav"><span>★ Favoritos</span><span class="seta">→</span><span class="novo">🏦 Guias BB</span><span class="novo">▶ Preencher BB</span></div>
+      <div class="fav"><span>★ Favoritos</span><span class="seta">→</span><span class="novo">🏦 Guias BB</span><span class="novo">▶ Preencher BB</span><span class="novo">▶ Preencher CAIXA</span></div>
       <div class="tela">(página do site)</div>
     </div>
   </div></div>
 
   <div class="passo"><div class="b">c</div><div class="c">
-    <p>Libere as janelas (pop-ups) do SharePoint e do BB. Na primeira vez que o navegador mostrar o aviso de <b>pop-up bloqueado</b> (ícone no fim da barra de endereço), clique nele e escolha <b>Sempre permitir</b>. Faça isso no SharePoint e no site do BB.</p>
+    <p>Libere as janelas (pop-ups) do SharePoint e do BB. Na primeira vez que o navegador mostrar o aviso de <b>pop-up bloqueado</b> (ícone no fim da barra de endereço), clique nele e escolha <b>Sempre permitir</b>. Faça isso no SharePoint, no site do BB e no site da CAIXA.</p>
   </div></div>
 
   <div class="dica">Pronto. Os botões ficam salvos no navegador. Quando sair uma versão nova, é só arrastar de novo e substituir.</div>
@@ -155,6 +157,14 @@
       <li>Aparece o <b>Comprovante de Pré-Cadastramento</b>. O script clica em <b>IMPRIMIR GUIA</b>, salva o PDF na pasta Downloads com o nome da PD (<code>… - Guia.pdf</code>), manda para o SharePoint e passa para a próxima guia.</li>
     </ul>
     <p>Não clique você mesmo em IMPRIMIR GUIA: deixe o script clicar, senão ele não consegue pegar o PDF. Se mesmo assim a faixa disser que não conseguiu, baixe a guia pela setinha <b>⬇</b> da janela que abriu e clique em <b>⏭ Próxima guia</b>. As guias baixadas assim sobem com o nome certo pela parte 3. Nesse caso, clique também em <b>📋 Copiar diagnóstico</b> e mande o texto para quem mantém a ferramenta.</p>
+    <h3 style="margin:18px 0 6px">Guias da CAIXA</h3>
+    <p>O painel descobre o banco pela guia mãe. As PDs de processos da CAIXA entram na <b>fila da CAIXA</b>: se só houver CAIXA, a aba que abre já é o site da CAIXA; se houver BB e CAIXA, termine o BB e clique em <b>🟦 Abrir CAIXA</b> no painel. Na aba da CAIXA, clique em <b>▶ Preencher CAIXA</b> (o painel dele fica no canto da tela). Para cada guia:</p>
+    <ul>
+      <li>O script coloca o número do processo. <b>Você:</b> marque <b>Não sou um robô</b> (quando aparecer); o script clica em Consultar.</li>
+      <li>O script escolhe <b>Depósitos Judiciais ou Recursais → Garantia de Juízo</b> e preenche: depositante <b>Outros</b>, CNPJ <code>03.066.219/0001-81</code>, telefone <code>(21) 3850-33500</code>, vencimento <b>30 dias</b> depois de hoje, valor da PD e a observação.</li>
+      <li><b>Você:</b> na confirmação, confira (inclusive a conta judicial), marque <b>Li e concordo</b> e clique em <b>CONFIRMAR</b>.</li>
+      <li>O script pega o PDF do boleto, salva como <code>… - Guia.pdf</code>, manda para o SharePoint e abre a próxima.</li>
+    </ul>
     <p><b>Onde a guia foi salva:</b> cada guia vai para a pasta do ano do processo, ao lado da PD (o link <b>📂 2026</b> embaixo do nome mostra a pasta antes de emitir). Depois de enviada, a coluna Situação mostra <b>📄 abrir guia</b> e <b>📂 abrir pasta</b>, e o botão <b>📑 Guias enviadas</b> no rodapé lista todas as guias da sessão com os links (dá para copiar a lista). Para só baixar sem enviar ao SharePoint, desmarque a opção em <b>⚙ Opções</b>.</p>
   </div></div>
 
