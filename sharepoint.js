@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.5.1';
+  var VERSAO = '2.5.2';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -259,7 +259,7 @@
     '<input type="text" id="gdj_filtro" placeholder="Filtrar por nome ou processo" style="width:220px">' +
     '<label><input type="checkbox" id="gdj_todos"> marcar todas</label>' +
     '<button class="gdj_btn sec" id="gdj_subirBtn">📥 Subir guias baixadas</button></div>' +
-    '<div id="gdj_body"><div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do BB<br>ou arraste os arquivos para cá</div>' +
+    '<div id="gdj_body"><div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do banco<br>ou arraste os arquivos para cá</div>' +
     '<div id="gdj_upArea"></div><div id="gdj_lista"><p style="color:#666;padding:20px 0">Clique em <b>Buscar PDs sem guia</b> para ler todas as pastas de processo (uns 30 segundos), ou em <b>📂 Só nesta pasta</b> para procurar só na pasta aberta no SharePoint.</p></div></div>' +
     '<div id="gdj_foot"><span id="gdj_info"></span>' +
     '<button class="gdj_btn sec" id="gdj_verEnv" style="display:none">📑 Guias enviadas (0)</button>' +
@@ -581,6 +581,7 @@
   // Cada PDF baixado do BB e ligado a PD pelo processo e pelo valor escritos na guia.
   // Se o texto nao der para ler, usa a ordem em que as guias foram geradas.
   var envios = [];
+  function normNome(n) { return String(n || '').replace(/\.pdf$/i, '').replace(/\s*\(\d+\)\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   async function receberArquivos(files) {
     files = Array.prototype.slice.call(files || []).filter(function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
     if (!files.length) return;
@@ -594,11 +595,14 @@
       var txt = '', dig = '';
       try { txt = await textoPdf(u8); dig = digitos(txt); } catch (e) {}
       var achou = null;
-      if (dig.length > 20) {
+      // 1) arquivo ja salvo com o nome certo (o BB copia o nome; o navegador pode acrescentar " (1)")
+      var nArq = normNome(files[i].name);
+      achou = pendentes.filter(function (l) { return !usadas[l.chave] && normNome(l.guia) === nArq; })[0] || null;
+      if (!achou && dig.length > 20) {
         achou = pendentes.filter(function (l) { return !usadas[l.chave] && l.proc && dig.indexOf(digitos(l.proc)) >= 0 && dig.indexOf(digitos(l.valor)) >= 0; });
         achou = achou.length === 1 ? achou[0] : (achou.filter(function (l) { return l.gerada; })[0] || achou[0] || null);
       }
-      var pela = achou ? 'texto' : '';
+      var pela = achou ? (normNome(files[i].name) === normNome(achou.guia) ? 'nome' : 'texto') : '';
       if (!achou) {
         var geradas = pendentes.filter(function (l) { return l.gerada && !usadas[l.chave]; });
         if (geradas.length) { achou = geradas[0]; pela = 'ordem'; }

@@ -154,9 +154,9 @@
     <ul>
       <li><b>Faixa amarela:</b> marque <b>"Não sou um robô"</b>. O script cola o ID e preenche todo o formulário sozinho.</li>
       <li><b>Faixa verde:</b> confira os dados e clique em <b>CONTINUAR</b> (botão contornado em amarelo). O CNPJ já vai no formato <code>03.066.219/0001-81</code>.</li>
-      <li>Aparece o <b>Comprovante de Pré-Cadastramento</b>. O script clica em <b>IMPRIMIR GUIA</b>, salva o PDF na pasta Downloads com o nome da PD (<code>… - Guia.pdf</code>), manda para o SharePoint e passa para a próxima guia.</li>
+      <li>Aparece o <b>Comprovante de Pré-Cadastramento</b>. <b>Você:</b> clique em <b>IMPRIMIR GUIA</b> (contornado em amarelo) e baixe a guia pela setinha <b>⬇</b> da janela que abrir. O nome certo (<code>… - Guia</code>) já fica copiado: cole na hora de salvar. Depois clique em <b>⏭ Próxima guia</b>.</li>
     </ul>
-    <p>Não clique você mesmo em IMPRIMIR GUIA: deixe o script clicar, senão ele não consegue pegar o PDF. Se mesmo assim a faixa disser que não conseguiu, baixe a guia pela setinha <b>⬇</b> da janela que abriu e clique em <b>⏭ Próxima guia</b>. As guias baixadas assim sobem com o nome certo pela parte 3. Nesse caso, clique também em <b>📋 Copiar diagnóstico</b> e mande o texto para quem mantém a ferramenta.</p>
+    <p>No fim, no SharePoint, clique em <b>📥 Subir guias baixadas</b> e escolha os PDFs: cada guia vai para a pasta do ano ao lado da PD, com o nome certo (se você já salvou com o nome certo, ele reconhece pelo nome).</p>
     <h3 style="margin:18px 0 6px">Guias da CAIXA</h3>
     <p>O painel descobre o banco pela guia mãe (coluna <b>Banco</b>: "Auto" lê sozinho; se errar, escolha BB ou CAIXA na linha). As PDs de processos da CAIXA entram na <b>fila da CAIXA</b>: se só houver CAIXA, a aba que abre já é o site da CAIXA; se houver BB e CAIXA, termine o BB e clique em <b>🟦 Abrir CAIXA</b> no painel. Na aba da CAIXA, clique em <b>▶ Preencher CAIXA</b> (o painel dele fica no canto da tela). Para cada guia:</p>
     <ul>
@@ -231,6 +231,8 @@
     <p>Na primeira vez ele deixa tentar de novo, porque o captcha pode ter vencido. Se repetir, confira a <b>Justiça</b> e o <b>ID</b> na linha do painel e emita de novo.</p></details>
   <details><summary>"O processo da tela não é o …"</summary>
     <p>Trava de segurança: o ID levou a outro processo. <b>Nada foi gerado.</b> Confira se a guia mãe da pasta é desse processo.</p></details>
+  <details><summary>A janela da guia mostrou "Erro de Configuração"</summary>
+    <p>É um erro do site do BB (depositojudicial.apps.bb.com.br) ao abrir a guia. A guia já foi criada: feche essa janela e clique em <b>IMPRIMIR GUIA</b> de novo. Se continuar, atualize (F5) a janela da guia ou reimprima pelo site do BB com o ID do comprovante. Não emita de novo, senão sai outra guia.</p></details>
   <details><summary>A janela da guia não abriu depois do "Imprimir Guia"</summary>
     <p>O navegador bloqueou o pop-up. Permita pop-ups do site do BB (parte 1, passo c) e confira no BB se a guia foi gerada antes de emitir de novo. O painel avisa se você tentar emitir de novo uma guia que já foi gerada.</p></details>
   <details><summary>Atualizei a página do BB e a fila sumiu</summary>
