@@ -10,8 +10,8 @@ A versão completa, com figuras, está na página do projeto (`index.html`, publ
 
 ## 2. Emitir
 
-1. No SharePoint RP Pag, clique em **🏦 Guias BB** → **🔎 Buscar PDs sem guia** (cerca de 30 s). Para procurar só em um processo, abra a pasta dele no SharePoint e clique em **📂 Só nesta pasta**.
-2. Escolha a **Competência**, confira a coluna **Justiça**, marque as PDs e clique em **▶ Emitir selecionadas**. Abre uma aba do BB.
+1. No SharePoint RP Pag, clique em **🏦 Guias BB**. Linha **1 · Buscar**: **🔎 Buscar PDs sem guia** (pasta das Opções, ~30 s), **📂 Só na pasta aberta** (um processo) ou **🗂 Todas as secretarias** (verifica todas as pastas de "Por Processo Judicial"). **🏦 Identificar bancos** mostra BB/CAIXA antes de emitir.
+2. Linha **2 · Filtrar**: Secretaria, Competência, Banco e Mostrar (pendentes/concluídas/com problema). Marque as PDs e clique em **▶ Emitir selecionadas**. Abre a aba do banco.
 3. Na aba do BB, clique em **▶ Preencher BB**.
 4. Para cada guia: faixa **amarela** → marque "Não sou um robô"; faixa **verde** → confira e clique em **CONTINUAR**. No comprovante, **você** clica em **IMPRIMIR GUIA** e baixa pela setinha ⬇ (o nome certo `… - Guia` já fica copiado para colar ao salvar), depois **⏭ Próxima guia**. No fim, suba os PDFs pelo **📥 Subir guias baixadas** do SharePoint. Se a janela da guia mostrar "Erro de Configuração", feche e clique em IMPRIMIR GUIA de novo (não emita de novo).
 5. **CAIXA:** PDs de processos da CAIXA (o painel vê pela guia mãe) vão para a fila da CAIXA. Na aba da CAIXA (abre sozinha, ou pelo botão **🟦 Abrir CAIXA**), clique em **▶ Preencher CAIXA**. Se o banco for lido errado, troque na coluna **Banco** da linha. Travas: só usa conta já existente do processo (nunca abre conta nova), confere processo, valor e telefone, e para se a conta for diferente da usada na última guia do processo. Você marca **Não sou um robô** e, na confirmação, **Li e concordo** + **CONFIRMAR**; o resto (Garantia de Juízo, Outros, CNPJ, telefone, vencimento +30 dias, valor, observação) o script preenche, e o PDF sai como `… - Guia.pdf` e sobe ao SharePoint.

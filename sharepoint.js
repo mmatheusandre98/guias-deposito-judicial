@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.5.2';
+  var VERSAO = '2.6.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -138,21 +138,21 @@
   }
   function mostrarEnviadas() {
     if (!enviadas.length) return;
-    var h = '<h4 style="margin:0 0 6px">Guias enviadas ao SharePoint nesta sessão</h4><table id="gdj_env"><tr><th>Processo</th><th>Comp.</th><th>Valor</th><th>Guia criada</th><th>Pasta</th></tr>';
+    var h = '<h4><span>📑 Guias enviadas ao SharePoint nesta sessão</span></h4><table id="gdj_env"><tr><th>Processo</th><th>Comp.</th><th>Valor</th><th>Guia criada</th><th>Pasta</th></tr>';
     enviadas.forEach(function (e) {
       h += '<tr><td><b>' + esc(e.titulo) + '</b><br><small>' + esc(e.proc) + '</small></td><td>' + e.comp + '</td><td style="white-space:nowrap">R$ ' + esc(e.valor) + '</td>' +
         '<td>' + (e.arq ? '<a href="' + esc(linkArquivo(e.arq)) + '" target="_blank">📄 ' + esc(e.nome) + '</a>' : esc(e.nome)) + '</td>' +
         '<td>' + (e.pasta ? '<a href="' + esc(linkPasta(e.pasta)) + '" target="_blank">📂 ' + esc(e.pasta.split('/').slice(-2).join(' / ')) + '</a>' : '') + '</td></tr>';
     });
-    h += '</table><p><button class="gdj_btn sec" id="gdj_copEnv">📋 Copiar lista com os links</button> <button class="gdj_btn sec" id="gdj_fecEnv">Fechar</button></p><hr>';
-    $('gdj_upArea').innerHTML = h;
-    $('gdj_fecEnv').onclick = function () { $('gdj_upArea').innerHTML = ''; };
+    h += '</table><p style="margin:6px 0 0"><button class="gdj_btn sec" id="gdj_copEnv">📋 Copiar lista com os links</button> <button class="gdj_btn sec" id="gdj_fecEnv">Fechar</button></p>';
+    $('gdj_envBox').innerHTML = '<div class="gdj_caixa">' + h + '</div>';
+    $('gdj_fecEnv').onclick = function () { $('gdj_envBox').innerHTML = ''; };
     $('gdj_copEnv').onclick = function () {
       var txt = enviadas.map(function (e) { return e.titulo + ' – ' + e.proc + ' – ' + e.comp + ' – R$ ' + e.valor + '\nGuia: ' + linkArquivo(e.arq) + '\nPasta: ' + linkPasta(e.pasta); }).join('\n\n');
       var bt = this;
       try { navigator.clipboard.writeText(txt).then(function () { bt.textContent = '✔ Copiado'; }, function () { prompt('Copie:', txt); }); } catch (e) { prompt('Copie:', txt); }
     };
-    try { $('gdj_upArea').scrollIntoView({ block: 'start' }); } catch (e) {}
+    $('gdj_body').scrollTop = 0;
   }
   function emParalelo(fila, n, tarefa) {
     return new Promise(function (resolve, reject) {
@@ -229,43 +229,65 @@
   // ---------- painel ----------
   var linhas = [], fila = null, filaCX = null, preparando = false;
   var css = '#gdj_ov{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:13px Segoe UI,Arial,sans-serif;color:#222}' +
-    '#gdj_box{background:#fff;border-radius:8px;width:1100px;max-width:96vw;height:90vh;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.4);overflow:hidden}' +
-    '#gdj_head{padding:12px 14px;background:#0b5cad;color:#fff;display:flex;align-items:center;gap:10px}#gdj_head b{flex:1;font-size:15px}' +
+    '#gdj_box{background:#fff;border-radius:10px;width:1180px;max-width:97vw;height:92vh;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.4);overflow:hidden}' +
+    '#gdj_head{padding:10px 16px;background:#0b5cad;color:#fff;display:flex;align-items:center;gap:10px}#gdj_head b{flex:1;font-size:15px}#gdj_head small{opacity:.8;font-weight:400}' +
     '#gdj_head button{background:#fff;color:#0b5cad;border:0;border-radius:4px;padding:4px 10px;cursor:pointer}' +
-    '#gdj_bar{padding:10px 14px;border-bottom:1px solid #eee;display:flex;gap:10px;align-items:center;flex-wrap:wrap}' +
-    '#gdj_bar select,#gdj_bar input[type=text]{padding:5px;border:1px solid #bbb;border-radius:4px}' +
-    '#gdj_body{flex:1;overflow:auto;padding:0 14px}' +
-    '#gdj_tab{width:100%;border-collapse:collapse}#gdj_tab th{position:sticky;top:0;background:#f4f7fb;text-align:left;padding:7px 5px;border-bottom:1px solid #d9e3ef;z-index:1}' +
-    '#gdj_tab td{border-bottom:1px solid #eee;padding:6px 5px;vertical-align:middle}#gdj_tab tr.off td{color:#999}' +
+    '#gdj_cfg{display:none;padding:10px 16px;background:#f8fafc;border-bottom:1px solid #e3e8ef;line-height:2}#gdj_cfg input[type=text]{width:100%;padding:4px;border:1px solid #bbb;border-radius:4px}' +
+    '.gdj_sec{padding:8px 16px;border-bottom:1px solid #eef1f5;display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
+    '.gdj_sec .rot{font-size:11px;font-weight:700;color:#6b7a8c;text-transform:uppercase;letter-spacing:.04em;min-width:62px}' +
+    '.gdj_sec select,.gdj_sec input[type=text]{padding:5px 6px;border:1px solid #c5ced9;border-radius:4px;background:#fff}' +
+    '.gdj_sep{width:1px;align-self:stretch;background:#e3e8ef;margin:0 4px}' +
+    '#gdj_resumo{display:flex;gap:6px;flex-wrap:wrap;flex:1}.gdj_chip{padding:3px 9px;border-radius:12px;background:#f0f3f7;color:#3d4a5c;font-size:12px;white-space:nowrap}' +
+    '.gdj_chip b{font-weight:700}.gdj_chip.ok{background:#e6f4e6;color:#0e5c0e}.gdj_chip.an{background:#fff4d6;color:#7a5c00}.gdj_chip.er{background:#fde7e9;color:#8e1f27}.gdj_chip.bb{background:#fff7cc;color:#5c4a00}.gdj_chip.cx{background:#e3f0fb;color:#00477f}' +
+    '#gdj_body{flex:1;overflow:auto;padding:0 16px 10px}' +
+    '#gdj_tab{width:100%;border-collapse:collapse}#gdj_tab th{position:sticky;top:0;background:#f4f7fb;text-align:left;padding:7px 6px;border-bottom:1px solid #d9e3ef;z-index:1;font-size:12px;color:#3d4a5c}' +
+    '#gdj_tab td{border-bottom:1px solid #eef1f5;padding:6px;vertical-align:middle}#gdj_tab tr.off td{color:#999}' +
+    '#gdj_tab tr.g-feita td{background:#f5fbf5}#gdj_tab tr.g-andamento td{background:#fffcf0}#gdj_tab tr.g-erro td{background:#fff7f7}' +
+    '#gdj_tab select{padding:2px;border:1px solid #c5ced9;border-radius:3px;font-size:12px}' +
     '#gdj_tab input.id{width:150px;font:12px Consolas,monospace;padding:3px;border:1px solid #ccc;border-radius:3px}' +
+    '.gdj_bk{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:700}.gdj_bk.BB{background:#ffe680;color:#4a3b00}.gdj_bk.CAIXA{background:#005ca9;color:#fff}' +
     '.gdj_ok{color:#107c10;font-weight:600}.gdj_er{color:#a4262c;font-weight:600}.gdj_an{color:#8a6d00;font-weight:600}' +
-    '#gdj_foot{padding:10px 14px;border-top:1px solid #eee;display:flex;gap:8px;align-items:center;flex-wrap:wrap}#gdj_foot span{flex:1;color:#555;min-width:200px}' +
-    '.gdj_btn{padding:7px 14px;border-radius:4px;border:1px solid #0b5cad;background:#0b5cad;color:#fff;cursor:pointer}.gdj_btn.sec{background:#fff;color:#0b5cad}.gdj_btn:disabled{opacity:.5;cursor:default}' +
+    '#gdj_foot{padding:10px 16px;border-top:1px solid #e3e8ef;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fafbfd}#gdj_foot #gdj_info{flex:1;color:#555;min-width:220px}' +
+    '.gdj_btn{padding:7px 14px;border-radius:4px;border:1px solid #0b5cad;background:#0b5cad;color:#fff;cursor:pointer;white-space:nowrap}.gdj_btn.sec{background:#fff;color:#0b5cad}.gdj_btn.cx{background:#005ca9;border-color:#005ca9}.gdj_btn:disabled{opacity:.45;cursor:default}' +
     '.gdj_clip{cursor:pointer;border:0;background:none;font-size:15px}' +
-    '#gdj_cfg{display:none;padding:10px 14px;background:#f8fafc;border-bottom:1px solid #eee;line-height:2}#gdj_cfg input[type=text]{width:100%}' +
-    '#gdj_drop{display:none;margin:10px 0;border:2px dashed #0b5cad;border-radius:8px;padding:18px;text-align:center;color:#0b5cad;cursor:pointer}#gdj_drop.over{background:#e8f1fb}' +
+    '.gdj_caixa{margin:10px 0;border:1px solid #d9e3ef;border-radius:8px;padding:10px 12px;background:#f8fbff}.gdj_caixa h4{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}.gdj_caixa h4 span{flex:1}' +
+    '#gdj_drop{border:2px dashed #0b5cad;border-radius:8px;padding:16px;text-align:center;color:#0b5cad;cursor:pointer;background:#fff}#gdj_drop.over{background:#e8f1fb}' +
     '#gdj_up{width:100%;border-collapse:collapse;margin-bottom:10px}#gdj_up td,#gdj_up th{border-bottom:1px solid #eee;padding:5px;text-align:left}#gdj_up select{max-width:520px}' +
     '#gdj_env{width:100%;border-collapse:collapse;margin-bottom:6px}#gdj_env td,#gdj_env th{border-bottom:1px solid #eee;padding:5px;text-align:left;vertical-align:top}#gdj_env a,#gdj_tab a{color:#0b5cad}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var ov = document.createElement('div'); ov.id = 'gdj_ov';
-  ov.innerHTML = '<div id="gdj_box"><div id="gdj_head"><b>Guias de depósito judicial – BB e CAIXA (v' + VERSAO + ')</b>' +
-    '<button id="gdj_btnCfg">⚙ Opções</button><button id="gdj_fechar">Fechar</button></div>' +
-    '<div id="gdj_cfg">Pasta onde procurar:<br><input type="text" id="gdj_base"><br>' +
+  ov.innerHTML = '<div id="gdj_box"><div id="gdj_head"><b>Guias de depósito judicial <small>· BB e CAIXA · v' + VERSAO + '</small></b>' +
+    '<button id="gdj_btnCfg" title="Pasta onde procurar, observação, envio ao SharePoint">⚙ Opções</button><button id="gdj_fechar">✕ Fechar</button></div>' +
+    '<div id="gdj_cfg">Pasta onde procurar (ex.: RP PENSÃO, SEEDUC…):<br><input type="text" id="gdj_base"><br>' +
     '<label><input type="checkbox" id="gdj_acento"> Observação com acento ("Retenção … competência")</label><br>' +
     '<label><input type="checkbox" id="gdj_enviar"> Enviar cada guia emitida para a pasta do ano do processo (ao lado da PD)</label></div>' +
-    '<div id="gdj_bar"><button class="gdj_btn" id="gdj_buscar">🔎 Buscar PDs sem guia</button>' +
-    '<button class="gdj_btn sec" id="gdj_buscarAqui" title="Procura só na pasta que está aberta no SharePoint (e nas subpastas dela)">📂 Só nesta pasta</button>' +
-    'Competência: <select id="gdj_comp"><option value="">—</option></select>' +
-    '<input type="text" id="gdj_filtro" placeholder="Filtrar por nome ou processo" style="width:220px">' +
-    '<label><input type="checkbox" id="gdj_todos"> marcar todas</label>' +
-    '<button class="gdj_btn sec" id="gdj_subirBtn">📥 Subir guias baixadas</button></div>' +
-    '<div id="gdj_body"><div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do banco<br>ou arraste os arquivos para cá</div>' +
-    '<div id="gdj_upArea"></div><div id="gdj_lista"><p style="color:#666;padding:20px 0">Clique em <b>Buscar PDs sem guia</b> para ler todas as pastas de processo (uns 30 segundos), ou em <b>📂 Só nesta pasta</b> para procurar só na pasta aberta no SharePoint.</p></div></div>' +
+    // 1) buscar
+    '<div class="gdj_sec"><span class="rot">1 · Buscar</span>' +
+    '<button class="gdj_btn" id="gdj_buscar" title="Lê todas as pastas de processo da pasta das Opções">🔎 Buscar PDs sem guia</button>' +
+    '<button class="gdj_btn sec" id="gdj_buscarAqui" title="Procura só na pasta que está aberta no SharePoint (e nas subpastas dela)">📂 Só na pasta aberta</button>' +
+    '<button class="gdj_btn sec" id="gdj_buscarTodas" title="Procura em todas as secretarias (RP PENSÃO, SEEDUC…) de uma vez">🗂 Todas as secretarias</button>' +
+    '<span class="gdj_sep"></span>' +
+    '<button class="gdj_btn sec" id="gdj_identificar" disabled title="Lê as guias mães das linhas da tela para mostrar se cada uma é BB ou CAIXA">🏦 Identificar bancos</button>' +
+    '<button class="gdj_btn sec" id="gdj_subirBtn" title="Escolha os PDFs que você baixou do banco: cada um vai para a pasta certa, com o nome certo">📥 Subir guias baixadas</button></div>' +
+    // 2) filtrar
+    '<div class="gdj_sec"><span class="rot">2 · Filtrar</span>' +
+    '<span id="gdj_fsecW" style="display:none">Secretaria <select id="gdj_fsec"></select></span>' +
+    'Competência <select id="gdj_comp"><option value="">—</option></select>' +
+    'Banco <select id="gdj_fbanco"><option value="">Todos</option><option value="BB">BB</option><option value="CAIXA">CAIXA</option><option value="?">Não identificado</option></select>' +
+    'Mostrar <select id="gdj_fsit"><option value="abertas">Pendentes e em andamento</option><option value="">Todas</option><option value="feita">Só concluídas</option><option value="erro">Só com problema</option></select>' +
+    '<input type="text" id="gdj_filtro" placeholder="Nome ou processo" style="width:190px"></div>' +
+    // 3) resumo + marcar
+    '<div class="gdj_sec"><span class="rot">3 · Marcar</span><label title="Marca/desmarca as linhas visíveis que podem ser emitidas"><input type="checkbox" id="gdj_todos"> todas as da tela</label>' +
+    '<span class="gdj_sep"></span><div id="gdj_resumo"></div></div>' +
+    '<div id="gdj_body"><div id="gdj_upBox" class="gdj_caixa" style="display:none"><h4><span>📥 Subir guias baixadas</span><button class="gdj_btn sec" id="gdj_upFechar">Fechar</button></h4>' +
+    '<div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do banco<br>ou arraste os arquivos para cá</div><div id="gdj_upArea"></div></div>' +
+    '<div id="gdj_envBox"></div>' +
+    '<div id="gdj_lista"><p style="color:#666;padding:20px 0">Clique em <b>🔎 Buscar PDs sem guia</b> para ler todas as pastas de processo (uns 30 segundos), ou em <b>📂 Só na pasta aberta</b> para procurar só na pasta aberta no SharePoint.</p></div></div>' +
     '<div id="gdj_foot"><span id="gdj_info"></span>' +
-    '<button class="gdj_btn sec" id="gdj_verEnv" style="display:none">📑 Guias enviadas (0)</button>' +
+    '<button class="gdj_btn sec" id="gdj_verEnv" style="display:none" title="Links de todas as guias enviadas ao SharePoint nesta sessão">📑 Guias enviadas (0)</button>' +
     '<button class="gdj_btn sec" id="gdj_copiar" disabled title="Use se a aba do banco não receber a lista sozinha">📋 Copiar lista</button>' +
-    '<button class="gdj_btn" id="gdj_abrirCX" style="display:none;background:#005ca9;border-color:#005ca9">🟦 Abrir CAIXA</button>' +
-    '<button class="gdj_btn" id="gdj_emitir" disabled>▶ Emitir selecionadas</button></div></div>' +
+    '<button class="gdj_btn cx" id="gdj_abrirCX" style="display:none" title="Abre o site da CAIXA para emitir as guias da fila da CAIXA">🟦 Abrir CAIXA</button>' +
+    '<button class="gdj_btn" id="gdj_emitir" disabled title="Prepara as linhas marcadas e abre o site do banco">▶ Emitir selecionadas</button></div></div>' +
     '<input type="file" id="gdj_arq" multiple accept=".pdf,application/pdf" style="display:none">';
   document.body.appendChild(ov);
   var c0 = cfg();
@@ -276,22 +298,25 @@
   $('gdj_btnCfg').onclick = function () { var e = $('gdj_cfg'); e.style.display = e.style.display === 'block' ? 'none' : 'block'; };
   $('gdj_fechar').onclick = function () { ov.style.display = 'none'; };
   $('gdj_buscar').onclick = function () { buscar(); };
+  $('gdj_buscarTodas').onclick = function () { buscar(null, true); };
   $('gdj_buscarAqui').onclick = function () {
     var p = pastaAberta();
     if (!p) { alert('Não consegui ver qual pasta está aberta.\nAbra a pasta do processo no SharePoint (na biblioteca de documentos) e clique de novo.'); return; }
     buscar(p);
   };
-  $('gdj_comp').onchange = desenhar;
+  $('gdj_comp').onchange = $('gdj_fbanco').onchange = $('gdj_fsit').onchange = $('gdj_fsec').onchange = desenhar;
   $('gdj_filtro').oninput = desenhar;
-  $('gdj_todos').onchange = function () { visiveis().forEach(function (l) { if (l.podeEmitir()) l.sel = $('gdj_todos').checked; }); desenhar(); };
+  $('gdj_todos').onchange = function () { var v = this.checked; visiveis().forEach(function (l) { if (l.podeEmitir() && grupo(l) !== 'feita') l.sel = v; }); desenhar(); };
   $('gdj_emitir').onclick = emitir;
   $('gdj_copiar').onclick = copiarLista;
+  $('gdj_identificar').onclick = identificarBancos;
   $('gdj_abrirCX').onclick = function () {
     var w = window.open(CX_INICIO, 'gdj_cx');
     if (!w) alert('O navegador bloqueou a aba da CAIXA. Permita pop-ups do SharePoint e clique de novo.');
     else info('Na aba da CAIXA, clique no favorito "▶ Preencher CAIXA".');
   };
-  $('gdj_subirBtn').onclick = function () { var d = $('gdj_drop'); d.style.display = d.style.display === 'block' ? 'none' : 'block'; };
+  $('gdj_subirBtn').onclick = function () { var b = $('gdj_upBox'); b.style.display = b.style.display === 'block' ? 'none' : 'block'; if (b.style.display === 'block') $('gdj_body').scrollTop = 0; };
+  $('gdj_upFechar').onclick = function () { envios = []; $('gdj_upArea').innerHTML = ''; $('gdj_upBox').style.display = 'none'; };
   $('gdj_verEnv').onclick = function () { mostrarEnviadas(); };
   $('gdj_drop').onclick = function () { $('gdj_arq').click(); };
   $('gdj_arq').onchange = function () { receberArquivos(this.files); this.value = ''; };
@@ -317,21 +342,31 @@
     if (/\/\d{4}$/.test(p)) p = p.replace(/\/\d{4}$/, '');
     return p;
   }
-  async function buscar(pasta) {
-    var base = pasta || cfg().base;
-    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = true;
-    $('gdj_lista').innerHTML = '<p style="padding:20px 0">Lendo as pastas…</p>';
+  // pasta que tem todas as secretarias (RP PENSÃO, SEEDUC…): ".../Por Processo Judicial"
+  function raizTodas() {
+    var b = cfg().base, m = '/Por Processo Judicial', i = b.indexOf(m);
+    return i >= 0 ? b.slice(0, i + m.length) : b.split('/').slice(0, -1).join('/');
+  }
+  // secretaria = primeira pasta depois de "Por Processo Judicial"
+  function secDe(caminho) {
+    var m = /\/Por Processo Judicial\/([^\/]+)/i.exec(caminho || '');
+    return m ? m[1] : '';
+  }
+  async function buscar(pasta, todas) {
+    var base = todas ? raizTodas() : (pasta || cfg().base);
+    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = $('gdj_buscarTodas').disabled = true;
+    $('gdj_lista').innerHTML = '<p style="padding:20px 0">Lendo as pastas…' + (todas ? ' (todas as secretarias: pode levar alguns minutos)' : '') + '</p>';
     linhas = [];
     try {
       var raiz = await api("web/GetFolderByServerRelativePath(decodedurl='" + encPath(base) + "')?$select=UniqueId");
-      var filaP = [{ id: raiz.UniqueId, nome: base.split('/').pop() }], casos = [], lidas = 0;
+      var filaP = [{ id: raiz.UniqueId, nome: base.split('/').pop(), sec: todas ? '' : (secDe(base + '/') || base.split('/').pop()) }], casos = [], lidas = 0;
       if (pasta) info('Procurando só em: ' + base.split('/').slice(-2).join(' / '));
       await emParalelo(filaP, 8, async function (f) {
         var c = await filhos(f.id); lidas++;
         info('Pastas lidas: ' + lidas + ' – processos achados: ' + casos.length);
         var anos = c.pastas.filter(function (p) { return /^\d{4}$/.test(p.Name); });
-        if (anos.length) casos.push({ nome: f.nome, id: f.id, arqs: c.arqs, anos: anos });
-        c.pastas.forEach(function (p) { if (!/^\d{4}$/.test(p.Name)) filaP.push({ id: p.UniqueId, nome: p.Name }); });
+        if (anos.length) casos.push({ nome: f.nome, id: f.id, arqs: c.arqs, anos: anos, sec: f.sec || f.nome });
+        c.pastas.forEach(function (p) { if (!/^\d{4}$/.test(p.Name)) filaP.push({ id: p.UniqueId, nome: p.Name, sec: f.sec || p.Name }); });
       });
       var anosF = [];
       casos.forEach(function (c) { c.anos.forEach(function (a) { anosF.push(a); }); });
@@ -341,13 +376,14 @@
       linhas.sort(function (a, b) { return (b.comp.aaaa + b.comp.mm).localeCompare(a.comp.aaaa + a.comp.mm) || a.titulo.localeCompare(b.titulo); });
       preencheCompetencias();
       desenhar();
+      var nSec = {}; linhas.forEach(function (l) { nSec[l.sec] = (nSec[l.sec] || 0) + 1; });
       info(linhas.length + (linhas.length === 1 ? ' PD sem guia' : ' PDs sem guia') + ' em ' + casos.length + (casos.length === 1 ? ' processo' : ' processos') +
-        (pasta ? ' (só na pasta "' + base.split('/').pop() + '").' : '.'));
+        (todas ? ' – ' + Object.keys(nSec).sort().map(function (s) { return s + ': ' + nSec[s]; }).join(' · ') : pasta ? ' (só na pasta "' + base.split('/').pop() + '").' : '.'));
       if (pasta && !casos.length) $('gdj_lista').innerHTML = '<p style="padding:20px 0">Esta pasta não tem pastas de ano (2025, 2026…). Abra a pasta de um processo (ou uma pasta acima dele) e clique de novo em <b>📂 Só nesta pasta</b>.</p>';
     } catch (e) {
       $('gdj_lista').innerHTML = '<p class="gdj_er" style="padding:20px 0">Erro na busca: ' + esc(e.message) + (/404/.test(e.message) && pasta ? ' (não achei a pasta aberta: ' + esc(base) + ')' : '') + '</p>';
     }
-    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = false;
+    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = $('gdj_buscarTodas').disabled = false;
   }
 
   function montarPendencias(c) {
@@ -366,7 +402,7 @@
       var pessoa = (mp ? x.f.Name.slice(0, mp.index) : x.f.Name.split(' - ')[0]).replace(/[\s\-–]+$/, '').trim();
       linhas.push({
         chave: x.f.UniqueId, titulo: pessoa, proc: proc, comp: k, valor: k.valor,
-        pd: x.f.Name, guia: nomeGuia(x.f.Name), anoId: x.ano.UniqueId, anoUrl: x.ano.ServerRelativeUrl || '', caso: c,
+        pd: x.f.Name, guia: nomeGuia(x.f.Name), anoId: x.ano.UniqueId, anoUrl: x.ano.ServerRelativeUrl || '', caso: c, sec: c.sec || '',
         maeId: mae ? mae.UniqueId : '', idMae: '', tipo: tipoPorProcesso(proc), tipoManual: false,
         gerada: false, sel: false, st: '', stc: '',
         podeEmitir: function () { return !!this.maeId && this.stc !== 'ok'; }
@@ -379,30 +415,69 @@
     linhas.forEach(function (l) { var k = l.comp.mm + '/' + l.comp.aaaa; cont[k] = (cont[k] || 0) + 1; });
     var ks = Object.keys(cont).sort(function (a, b) { return (b.slice(3) + b.slice(0, 2)).localeCompare(a.slice(3) + a.slice(0, 2)); });
     $('gdj_comp').innerHTML = '<option value="">Todas (' + linhas.length + ')</option>' + ks.map(function (k) { return '<option value="' + k + '">' + k + ' (' + cont[k] + ')</option>'; }).join('');
-    if (ks.length) $('gdj_comp').value = ks[0];
+    $('gdj_comp').value = '';
+    var secs = {}; linhas.forEach(function (l) { secs[l.sec] = (secs[l.sec] || 0) + 1; });
+    var ss = Object.keys(secs).sort();
+    $('gdj_fsec').innerHTML = '<option value="">Todas</option>' + ss.map(function (s) { return '<option value="' + esc(s) + '">' + esc(s) + ' (' + secs[s] + ')</option>'; }).join('');
+    $('gdj_fsecW').style.display = ss.length > 1 ? '' : 'none';
+  }
+  // situacao da linha: feita (guia no SharePoint), andamento (na fila / no banco), erro, pendente
+  function grupo(l) {
+    if (l.arqUrl || l.stc === 'ok') return 'feita';
+    if (!l.maeId || l.stc === 'er') return 'erro';
+    if (l.stc === 'an' || l.gerada) return 'andamento';
+    return 'pendente';
+  }
+  function filtroBase(l) {
+    var comp = $('gdj_comp').value, f = $('gdj_filtro').value.trim().toLowerCase(), sec = $('gdj_fsec').value;
+    if (sec && l.sec !== sec) return false;
+    if (comp && comp !== l.comp.mm + '/' + l.comp.aaaa) return false;
+    if (f && (l.titulo + ' ' + l.proc + ' ' + l.pd).toLowerCase().indexOf(f) < 0) return false;
+    return true;
   }
   function visiveis() {
-    var comp = $('gdj_comp').value, f = $('gdj_filtro').value.trim().toLowerCase();
+    var fb = $('gdj_fbanco').value, fs = $('gdj_fsit').value;
     return linhas.filter(function (l) {
-      if (comp && comp !== l.comp.mm + '/' + l.comp.aaaa) return false;
-      if (f && (l.titulo + ' ' + l.proc + ' ' + l.pd).toLowerCase().indexOf(f) < 0) return false;
+      if (!filtroBase(l)) return false;
+      if (fb && (fb === '?' ? !!bancoDe(l) : bancoDe(l) !== fb)) return false;
+      var g = grupo(l);
+      if (fs === 'abertas' && g === 'feita') return false;
+      if (fs && fs !== 'abertas' && g !== fs) return false;
       return true;
     });
   }
+  function desenharResumo() {
+    var base = linhas.filter(filtroBase), c = { pendente: 0, andamento: 0, feita: 0, erro: 0, BB: 0, CAIXA: 0, nid: 0 };
+    base.forEach(function (l) { c[grupo(l)]++; var b = bancoDe(l); if (b) c[b]++; else c.nid++; });
+    $('gdj_resumo').innerHTML = !linhas.length ? '' :
+      '<span class="gdj_chip"><b>' + base.length + '</b> PDs</span>' +
+      '<span class="gdj_chip">' + c.pendente + ' pendentes</span>' +
+      (c.andamento ? '<span class="gdj_chip an">' + c.andamento + ' em andamento</span>' : '') +
+      (c.feita ? '<span class="gdj_chip ok">' + c.feita + ' concluídas</span>' : '') +
+      (c.erro ? '<span class="gdj_chip er">' + c.erro + ' com problema</span>' : '') +
+      '<span class="gdj_chip bb">BB ' + c.BB + '</span><span class="gdj_chip cx">CAIXA ' + c.CAIXA + '</span>' +
+      (c.nid ? '<span class="gdj_chip" title="Clique em 🏦 Identificar bancos">' + c.nid + ' sem banco identificado</span>' : '');
+  }
   var TIPOS = { E: 'Estadual', T: 'Trabalhista', F: 'Federal' };
   function desenhar() {
+    desenharResumo();
     if (!linhas.length) { $('gdj_lista').innerHTML = '<p style="padding:20px 0">Nenhuma PD sem guia encontrada.</p>'; atualizaBotoes(); return; }
-    var h = '<table id="gdj_tab"><tr><th></th><th>Nome / processo</th><th>Comp.</th><th>Valor</th><th>Justiça</th><th>Banco</th><th>ID da guia mãe</th><th>Situação</th><th></th></tr>';
-    visiveis().forEach(function (l) {
-      var off = !l.maeId;
-      h += '<tr class="' + (off ? 'off' : '') + '" data-k="' + l.chave + '">' +
+    var vis = visiveis();
+    if (!vis.length) { $('gdj_lista').innerHTML = '<p style="padding:20px 0;color:#666">Nenhuma PD com esses filtros.</p>'; atualizaBotoes(); return; }
+    var variasSec = $('gdj_fsecW').style.display !== 'none';
+    var h = '<table id="gdj_tab"><tr><th></th><th>Nome / processo</th><th>Comp.</th><th>Valor</th><th>Banco</th><th>Justiça (BB)</th><th>ID da guia mãe / conta</th><th>Situação</th><th></th></tr>';
+    vis.forEach(function (l) {
+      var off = !l.maeId, b = bancoDe(l), g = grupo(l);
+      h += '<tr class="g-' + g + (off ? ' off' : '') + '" data-k="' + l.chave + '">' +
         '<td><input type="checkbox" class="sel" ' + (l.sel ? 'checked' : '') + (l.podeEmitir() && !preparando ? '' : ' disabled') + '></td>' +
         '<td title="' + esc(l.pd) + '"><b>' + esc(l.titulo) + '</b><br><small>' + esc(l.proc) + '</small>' +
-        (l.anoUrl ? ' <small><a href="' + esc(linkPasta(l.anoUrl)) + '" target="_blank" title="Pasta onde a guia vai ser salva">📂 ' + l.comp.aaaa + '</a></small>' : '') + '</td>' +
+        (l.anoUrl ? ' <small><a href="' + esc(linkPasta(l.anoUrl)) + '" target="_blank" title="Pasta onde a guia vai ser salva">📂 ' + l.comp.aaaa + '</a></small>' : '') +
+        (variasSec && l.sec ? ' <small class="gdj_chip" style="padding:0 6px">' + esc(l.sec) + '</small>' : '') + '</td>' +
         '<td>' + l.comp.mm + '/' + l.comp.aaaa + '</td><td style="white-space:nowrap">R$ ' + esc(l.valor) + '</td>' +
-        '<td><select class="tipo"><option value="">?</option>' + ['E', 'T', 'F'].map(function (t) { return '<option value="' + t + '"' + (l.tipo === t ? ' selected' : '') + '>' + TIPOS[t] + '</option>'; }).join('') + '</select></td>' +
-        '<td><select class="banco" title="Banco da guia mãe (Auto = o painel lê na guia mãe)">' + [['', 'Auto'], ['BB', 'BB'], ['CAIXA', 'CAIXA']].map(function (b) { return '<option value="' + b[0] + '"' + ((l.bancoManual || '') === b[0] ? ' selected' : '') + '>' + b[1] + (b[0] === '' && l.banco ? ' (' + l.banco + ')' : '') + '</option>'; }).join('') + '</select></td>' +
-        '<td>' + (off ? '<span class="gdj_er">sem guia mãe</span>' : bancoDe(l) === 'CAIXA' ? '<small title="A CAIXA acha a conta pelo número do processo; o script confere com a conta da última guia">' + (l.contaRef ? 'última guia: ' + esc(fmtConta(l.contaRef)) : 'conta pelo processo') + '</small>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
+        '<td>' + (b ? '<span class="gdj_bk ' + b + '">' + b + '</span> ' : '') +
+        '<select class="banco" title="Banco da guia mãe. Auto = o painel lê na guia mãe; troque se ele errar.">' + [['', 'Auto'], ['BB', 'BB'], ['CAIXA', 'CAIXA']].map(function (o) { return '<option value="' + o[0] + '"' + ((l.bancoManual || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
+        '<td>' + (b === 'CAIXA' ? '<small style="color:#999">—</small>' : '<select class="tipo"><option value="">?</option>' + ['E', 'T', 'F'].map(function (t) { return '<option value="' + t + '"' + (l.tipo === t ? ' selected' : '') + '>' + TIPOS[t] + '</option>'; }).join('') + '</select>') + '</td>' +
+        '<td>' + (off ? '<span class="gdj_er">sem guia mãe na pasta</span>' : b === 'CAIXA' ? '<small title="A CAIXA acha a conta pelo número do processo; o script confere com a conta da última guia">' + (l.contaRef ? 'conta ' + esc(fmtConta(l.contaRef)) : 'conta pelo processo') + '</small>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
         '<td class="st ' + (l.stc ? 'gdj_' + l.stc : '') + '">' + htmlStatus(l) + '</td>' +
         '<td><button class="gdj_clip" title="Subir o PDF desta guia (já sai com o nome certo)">📎</button></td></tr>';
     });
@@ -410,7 +485,7 @@
     Array.prototype.forEach.call($('gdj_lista').querySelectorAll('tr[data-k]'), function (tr) {
       var l = porChave(tr.dataset.k);
       tr.querySelector('.sel').onchange = function () { l.sel = this.checked; atualizaBotoes(); };
-      tr.querySelector('.tipo').onchange = function () { l.tipo = this.value; l.tipoManual = true; };
+      var tp = tr.querySelector('.tipo'); if (tp) tp.onchange = function () { l.tipo = this.value; l.tipoManual = true; };
       tr.querySelector('.banco').onchange = function () { l.bancoManual = this.value; desenhar(); };
       var idc = tr.querySelector('.id'); if (idc) idc.onchange = function () { l.idMae = digitos(this.value); };
       tr.querySelector('.gdj_clip').onclick = function () { anexarUm(l); };
@@ -425,19 +500,50 @@
     if (l.arqUrl) h += '<br><small><a href="' + esc(linkArquivo(l.arqUrl)) + '" target="_blank">📄 abrir guia</a> · <a href="' + esc(linkPasta(l.pastaUrl)) + '" target="_blank">📂 abrir pasta</a></small>';
     return h;
   }
+  var timerResumo = null;
   function status(l, t, cls) {
     l.st = t; l.stc = cls || '';
-    var td = $('gdj_lista').querySelector('tr[data-k="' + l.chave + '"] .st');
-    if (td) { td.innerHTML = htmlStatus(l); td.className = 'st ' + (cls ? 'gdj_' + cls : ''); }
+    var tr = $('gdj_lista').querySelector('tr[data-k="' + l.chave + '"]');
+    if (tr) {
+      var td = tr.querySelector('.st');
+      td.innerHTML = htmlStatus(l); td.className = 'st ' + (cls ? 'gdj_' + cls : '');
+      tr.className = 'g-' + grupo(l) + (l.maeId ? '' : ' off');
+    }
+    clearTimeout(timerResumo); timerResumo = setTimeout(function () { desenharResumo(); atualizaBotoes(); }, 200);
   }
   function atualizaBotoes() {
     var n = linhas.filter(function (l) { return l.sel; }).length;
     $('gdj_emitir').disabled = preparando || !n;
     $('gdj_emitir').textContent = '▶ Emitir selecionadas' + (n ? ' (' + n + ')' : '');
     $('gdj_copiar').disabled = !fila && !filaCX;
+    var cxFaltam = filaCX ? filaCX.itens.filter(function (x) { var l = porChave(x.k); return !(l && (l.gerada || l.arqUrl)); }).length : 0;
     $('gdj_abrirCX').style.display = filaCX ? '' : 'none';
-    if (filaCX) $('gdj_abrirCX').textContent = '🟦 Abrir CAIXA (' + filaCX.itens.length + ')';
-    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = preparando;
+    if (filaCX) $('gdj_abrirCX').textContent = '🟦 Abrir CAIXA (' + cxFaltam + (cxFaltam === 1 ? ' guia' : ' guias') + ')';
+    $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = $('gdj_buscarTodas').disabled = preparando;
+    $('gdj_identificar').disabled = preparando || identificando || !linhas.some(function (l) { return l.maeId && !l.banco; });
+  }
+  // le as guias maes das linhas da tela para mostrar o banco antes de emitir
+  var identificando = false;
+  async function identificarBancos() {
+    var alvo = visiveis().filter(function (l) { return l.maeId && !l.banco; });
+    if (!alvo.length) return;
+    identificando = true; atualizaBotoes();
+    var n = 0, fila2 = alvo.slice();
+    try {
+      await emParalelo(fila2, 4, async function (l) {
+        try {
+          var m = await lerMae(l.maeId);
+          l.banco = m.caixa ? 'CAIXA' : 'BB';
+          if (!l.idMae && !m.caixa) l.idMae = m.id;
+          if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
+          if (!m.caixa && !m.id) status(l, 'ID não encontrado na guia mãe – digite o ID (ou escolha o banco)', 'er');
+        } catch (e) { status(l, 'Não consegui ler a guia mãe: ' + e.message, 'er'); }
+        info('Lendo guias mães: ' + (++n) + ' de ' + alvo.length);
+      });
+    } catch (e) {}
+    identificando = false;
+    desenhar();
+    info('Bancos identificados. Use o filtro "Banco" para emitir só BB ou só CAIXA.');
   }
 
   // ---------- emitir: prepara a lista e abre a aba do BB ----------
@@ -500,12 +606,12 @@
           status(l, 'Lendo a conta da última guia…', 'an');
           l.contaRef = await contaUltimaGuia(l);
           itensCX.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, valor: l.valor, obs: obs(l.comp), conta: l.contaRef || null });
-          status(l, 'Na fila da CAIXA', 'an');
+          status(l, 'Na fila da CAIXA', 'an'); l.sel = false;
           continue;
         }
         if (!l.tipo) { status(l, 'Escolha Estadual ou Trabalhista e emita de novo', 'er'); continue; }
         itens.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, tipo: l.tipo, idMae: l.idMae, valor: l.valor, valorBB: l.valor.replace(/\./g, ''), obs: obs(l.comp) });
-        status(l, 'Na fila do BB', 'an');
+        status(l, 'Na fila do BB', 'an'); l.sel = false;
       } catch (e) { status(l, 'Erro: ' + e.message, 'er'); }
     }
     preparando = false;
@@ -619,14 +725,14 @@
       h += '<tr><td>' + esc(e.arq.name) + (e.ok ? '' : ' <span class="gdj_er">(não é PDF)</span>') + '</td><td><select data-i="' + i + '">' + ops + '</select>' +
         (e.pela === 'ordem' ? ' <span class="gdj_an" title="Não deu para ler o texto do PDF; foi pela ordem em que as guias foram geradas">confira</span>' : '') + '</td><td class="upst" data-i="' + i + '"></td></tr>';
     });
-    h += '</table><label style="display:block;margin:0 0 8px"><input type="checkbox" id="gdj_copiaLocal" checked> Baixar também uma cópia de cada guia com o nome certo (… - Guia.pdf)</label><button class="gdj_btn" id="gdj_enviarUp">⬆ Enviar ' + envios.length + (envios.length === 1 ? ' guia' : ' guias') + ' ao SharePoint</button> <button class="gdj_btn sec" id="gdj_cancUp">Cancelar</button><hr>';
+    h += '</table><label style="display:block;margin:0 0 8px"><input type="checkbox" id="gdj_copiaLocal" checked> Baixar também uma cópia de cada guia com o nome certo (… - Guia.pdf)</label><button class="gdj_btn" id="gdj_enviarUp">⬆ Enviar ' + envios.length + (envios.length === 1 ? ' guia' : ' guias') + ' ao SharePoint</button> <button class="gdj_btn sec" id="gdj_cancUp">Cancelar</button>';
     $('gdj_upArea').innerHTML = h;
     Array.prototype.forEach.call($('gdj_upArea').querySelectorAll('select[data-i]'), function (s) {
       var e = envios[+s.dataset.i];
       if (e.l) s.value = e.l.chave;
       s.onchange = function () { e.l = porChave(this.value); e.pela = 'mão'; };
     });
-    $('gdj_cancUp').onclick = function () { envios = []; $('gdj_upArea').innerHTML = ''; };
+    $('gdj_cancUp').onclick = function () { envios = []; $('gdj_upArea').innerHTML = ''; $('gdj_upBox').style.display = 'none'; };
     $('gdj_enviarUp').onclick = enviarTodos;
   }
   async function enviarTodos() {
@@ -649,6 +755,10 @@
         td.innerHTML = '<span class="gdj_ok">✔ <a href="' + esc(linkArquivo(x.l.arqUrl)) + '" target="_blank">' + esc(x.l.guia.slice(-40)) + '</a> – <a href="' + esc(linkPasta(x.l.pastaUrl)) + '" target="_blank">📂 abrir pasta</a></span>';
       } catch (err) { td.innerHTML = '<span class="gdj_er">' + esc(err.message) + '</span>'; }
     }
+    var okN = envios.filter(function (x) { return x.l && x.l.arqUrl; }).length;
+    var b1 = $('gdj_enviarUp'); if (b1) b1.outerHTML = '<span class="gdj_ok">✔ Concluído: ' + okN + ' de ' + envios.length + ' enviada(s).</span>';
+    var b2 = $('gdj_cancUp'); if (b2) { b2.textContent = 'Fechar'; }
+    envios = [];
     desenhar();
     if (enviadas.length) info('Pronto. Clique em "📑 Guias enviadas" para ver os links de cada guia.');
   }
