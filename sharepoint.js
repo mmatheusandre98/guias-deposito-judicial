@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.6.0';
+  var VERSAO = '2.7.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -83,10 +83,15 @@
   // ---------- REST do SharePoint (usa o login que ja esta aberto) ----------
   var H = { Accept: 'application/json;odata=nometadata' };
   async function api(url) {
-    for (var t = 0; t < 4; t++) {
+    for (var t = 0; t < 7; t++) {
       var r = await fetch(SITE + '/_api/' + url, { headers: H, credentials: 'include' });
       if (r.ok) return r.json();
-      if (r.status === 429 || r.status === 503) { await sleep(2000 * (t + 1)); continue; }
+      // SharePoint ocupado/limitando (comum em buscas grandes): espera (o tempo que ele pedir) e tenta de novo
+      if ([406, 429, 500, 502, 503, 504].indexOf(r.status) >= 0) {
+        var ra = parseInt(r.headers.get('Retry-After') || '0', 10);
+        await sleep(ra > 0 ? Math.min(ra, 60) * 1000 : [2, 4, 8, 12, 16, 20, 20][t] * 1000 + Math.random() * 1000);
+        continue;
+      }
       throw new Error('SharePoint respondeu ' + r.status);
     }
     throw new Error('SharePoint ocupado, tente de novo');
@@ -265,7 +270,7 @@
     '<div class="gdj_sec"><span class="rot">1 · Buscar</span>' +
     '<button class="gdj_btn" id="gdj_buscar" title="Lê todas as pastas de processo da pasta das Opções">🔎 Buscar PDs sem guia</button>' +
     '<button class="gdj_btn sec" id="gdj_buscarAqui" title="Procura só na pasta que está aberta no SharePoint (e nas subpastas dela)">📂 Só na pasta aberta</button>' +
-    '<button class="gdj_btn sec" id="gdj_buscarTodas" title="Procura em todas as secretarias (RP PENSÃO, SEEDUC…) de uma vez">🗂 Todas as secretarias</button>' +
+    '<button class="gdj_btn sec" id="gdj_buscarTodas" title="Procura em todos os processos da secretaria da pasta aberta no SharePoint (RP PENSÃO, SEEDUC…), mesmo que você esteja dentro de um processo">🗂 Secretaria aberta</button>' +
     '<span class="gdj_sep"></span>' +
     '<button class="gdj_btn sec" id="gdj_identificar" disabled title="Lê as guias mães das linhas da tela para mostrar se cada uma é BB ou CAIXA">🏦 Identificar bancos</button>' +
     '<button class="gdj_btn sec" id="gdj_subirBtn" title="Escolha os PDFs que você baixou do banco: cada um vai para a pasta certa, com o nome certo">📥 Subir guias baixadas</button></div>' +
@@ -298,7 +303,11 @@
   $('gdj_btnCfg').onclick = function () { var e = $('gdj_cfg'); e.style.display = e.style.display === 'block' ? 'none' : 'block'; };
   $('gdj_fechar').onclick = function () { ov.style.display = 'none'; };
   $('gdj_buscar').onclick = function () { buscar(); };
-  $('gdj_buscarTodas').onclick = function () { buscar(null, true); };
+  $('gdj_buscarTodas').onclick = function () {
+    var s = secretariaAberta();
+    if (!s) { alert('Abra no SharePoint a pasta da secretaria (ex.: RP PENSÃO ou SEEDUC), ou qualquer pasta dentro dela, e clique de novo.\n\n(Para buscar na pasta das Opções, use "🔎 Buscar PDs sem guia".)'); return; }
+    buscar(s);
+  };
   $('gdj_buscarAqui').onclick = function () {
     var p = pastaAberta();
     if (!p) { alert('Não consegui ver qual pasta está aberta.\nAbra a pasta do processo no SharePoint (na biblioteca de documentos) e clique de novo.'); return; }
@@ -342,10 +351,12 @@
     if (/\/\d{4}$/.test(p)) p = p.replace(/\/\d{4}$/, '');
     return p;
   }
-  // pasta que tem todas as secretarias (RP PENSÃO, SEEDUC…): ".../Por Processo Judicial"
-  function raizTodas() {
-    var b = cfg().base, m = '/Por Processo Judicial', i = b.indexOf(m);
-    return i >= 0 ? b.slice(0, i + m.length) : b.split('/').slice(0, -1).join('/');
+  // secretaria da pasta aberta: ".../Por Processo Judicial/RP PENSÃO" (ou SEEDUC…), mesmo estando
+  // dentro de um processo ou de uma pasta de ano dessa secretaria
+  function secretariaAberta() {
+    var p = pastaAberta();
+    var m = p && /^(.*\/Por Processo Judicial\/[^\/]+)/i.exec(p);
+    return m ? m[1] : null;
   }
   // secretaria = primeira pasta depois de "Por Processo Judicial"
   function secDe(caminho) {
@@ -353,7 +364,7 @@
     return m ? m[1] : '';
   }
   async function buscar(pasta, todas) {
-    var base = todas ? raizTodas() : (pasta || cfg().base);
+    var base = pasta || cfg().base;
     $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = $('gdj_buscarTodas').disabled = true;
     $('gdj_lista').innerHTML = '<p style="padding:20px 0">Lendo as pastas…' + (todas ? ' (todas as secretarias: pode levar alguns minutos)' : '') + '</p>';
     linhas = [];
@@ -361,8 +372,11 @@
       var raiz = await api("web/GetFolderByServerRelativePath(decodedurl='" + encPath(base) + "')?$select=UniqueId");
       var filaP = [{ id: raiz.UniqueId, nome: base.split('/').pop(), sec: todas ? '' : (secDe(base + '/') || base.split('/').pop()) }], casos = [], lidas = 0;
       if (pasta) info('Procurando só em: ' + base.split('/').slice(-2).join(' / '));
-      await emParalelo(filaP, 8, async function (f) {
-        var c = await filhos(f.id); lidas++;
+      var falhas = 0;
+      await emParalelo(filaP, todas ? 6 : 8, async function (f) {
+        var c;
+        try { c = await filhos(f.id); } catch (e) { falhas++; return; }
+        lidas++;
         info('Pastas lidas: ' + lidas + ' – processos achados: ' + casos.length);
         var anos = c.pastas.filter(function (p) { return /^\d{4}$/.test(p.Name); });
         if (anos.length) casos.push({ nome: f.nome, id: f.id, arqs: c.arqs, anos: anos, sec: f.sec || f.nome });
@@ -371,14 +385,20 @@
       var anosF = [];
       casos.forEach(function (c) { c.anos.forEach(function (a) { anosF.push(a); }); });
       var n = 0, total = anosF.length;
-      await emParalelo(anosF, 8, async function (a) { a.arqs = await arquivosDe(a.UniqueId); info('Pastas de ano lidas: ' + (++n) + ' de ' + total); });
+      await emParalelo(anosF, todas ? 4 : 6, async function (a) {
+        try { a.arqs = await arquivosDe(a.UniqueId); } catch (e) { a.arqs = []; a.falhou = true; falhas++; }
+        info('Pastas de ano lidas: ' + (++n) + ' de ' + total);
+      });
+      // processo com pasta de ano que nao deu para ler: nao lista (evita mostrar PD que ja tem guia)
+      casos = casos.filter(function (c) { return !c.anos.some(function (a) { return a.falhou; }); });
       casos.forEach(montarPendencias);
       linhas.sort(function (a, b) { return (b.comp.aaaa + b.comp.mm).localeCompare(a.comp.aaaa + a.comp.mm) || a.titulo.localeCompare(b.titulo); });
       preencheCompetencias();
       desenhar();
       var nSec = {}; linhas.forEach(function (l) { nSec[l.sec] = (nSec[l.sec] || 0) + 1; });
       info(linhas.length + (linhas.length === 1 ? ' PD sem guia' : ' PDs sem guia') + ' em ' + casos.length + (casos.length === 1 ? ' processo' : ' processos') +
-        (todas ? ' – ' + Object.keys(nSec).sort().map(function (s) { return s + ': ' + nSec[s]; }).join(' · ') : pasta ? ' (só na pasta "' + base.split('/').pop() + '").' : '.'));
+        (todas ? ' – ' + Object.keys(nSec).sort().map(function (s) { return s + ': ' + nSec[s]; }).join(' · ') : pasta ? ' (em "' + base.split('/').pop() + '").' : '.') +
+        (falhas ? ' ⚠ ' + falhas + ' pasta(s) não responderam (SharePoint ocupado) e ficaram de fora – busque de novo depois.' : ''));
       if (pasta && !casos.length) $('gdj_lista').innerHTML = '<p style="padding:20px 0">Esta pasta não tem pastas de ano (2025, 2026…). Abra a pasta de um processo (ou uma pasta acima dele) e clique de novo em <b>📂 Só nesta pasta</b>.</p>';
     } catch (e) {
       $('gdj_lista').innerHTML = '<p class="gdj_er" style="padding:20px 0">Erro na busca: ' + esc(e.message) + (/404/.test(e.message) && pasta ? ' (não achei a pasta aberta: ' + esc(base) + ')' : '') + '</p>';
@@ -448,7 +468,7 @@
   }
   function desenharResumo() {
     var base = linhas.filter(filtroBase), c = { pendente: 0, andamento: 0, feita: 0, erro: 0, BB: 0, CAIXA: 0, nid: 0 };
-    base.forEach(function (l) { c[grupo(l)]++; var b = bancoDe(l); if (b) c[b]++; else c.nid++; });
+    base.forEach(function (l) { c[grupo(l)]++; var b = bancoDe(l); if (b) c[b]++; else if (l.maeId) c.nid++; });
     $('gdj_resumo').innerHTML = !linhas.length ? '' :
       '<span class="gdj_chip"><b>' + base.length + '</b> PDs</span>' +
       '<span class="gdj_chip">' + c.pendente + ' pendentes</span>' +
