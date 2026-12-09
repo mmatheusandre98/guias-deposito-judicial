@@ -6,7 +6,7 @@
 // Continuar -> "Li e concordo" + Confirmar (pessoa) -> o PDF do boleto vem na resposta da CAIXA ->
 // salvo com o nome da PD ("... - Guia.pdf") e enviado ao SharePoint -> proxima.
 (function () {
-  var VERSAO = '1.2.0';
+  var VERSAO = '1.3.0';
   var SP_ORIGEM = 'https://rioprevidenciarjgovbr.sharepoint.com';
   var DEP = { cnpj: '03066219000181', tel: '21385033500' };
   if (location.hostname !== 'novodepositojudicial.caixa.gov.br') {
@@ -157,6 +157,14 @@
   };
   function respostaDeposito(x) {
     var it = itens[atual]; if (!it) return;
+    if (x.status === 403 || x.status === 401) {
+      // sessao vencida: a CAIXA recusou e NAO gerou a guia; ela mesma vai recarregar a pagina
+      it.estado = 'fila'; it.postEnviado = false; it.msg = '';
+      try { guardar(); } catch (e) {}
+      avisar(it, 'A sessão da CAIXA venceu no Confirmar – nada foi gerado; clique de novo em "▶ Preencher CAIXA"', 'er');
+      faixa('A sessão da CAIXA venceu antes do Confirmar. <b>Nada foi gerado.</b> A página vai recarregar: clique de novo em "▶ Preencher CAIXA" para refazer esta guia.', VERMELHO);
+      return;
+    }
     var j = null;
     try { j = typeof x.response === 'object' && x.response ? x.response : JSON.parse(x.responseText); } catch (e) {}
     var ret = j && j.retorno;
@@ -204,7 +212,7 @@
     if (inProc && visivel(inProc)) {
       if (it.estado === 'erro') return;
       if (digitos(inProc.value) !== digitos(it.proc)) { preencher(inProc, procFmt(it.proc)); inProc.blur(); }
-      var robo = $('challenge');
+      var robo = document.querySelector('input[type=checkbox][formcontrolname="challenge"], input[type=checkbox][name="challenge"], #challenge');
       var consultar = botao(/Consultar Processo/i);
       if (robo && !robo.checked) {
         if (it.estado !== 'captcha') { mudar(it, 'captcha'); avisar(it, 'Aguardando "Não sou um robô" na CAIXA'); }
@@ -326,12 +334,16 @@
   }
 
   // ---------- navegacao entre guias ----------
+  // A sessao do "Nao sou um robo" da CAIXA vence depois de alguns minutos e, se vencer na hora do
+  // Confirmar, o site da CAIXA da "Sessao expirada" e volta para o inicio. Por isso cada guia comeca
+  // com uma sessao nova (a pessoa marca "Nao sou um robo" em toda guia, como no BB).
+  function irPara(caminho) {
+    try { history.pushState(null, '', caminho); window.dispatchEvent(new PopStateEvent('popstate', { state: null })); } catch (e) { location.href = caminho; }
+  }
   function irParaInicio() {
-    var link = porTexto('a', /^Dep[óo]sito Judicial$/i)[0];
-    if (link && location.pathname !== '/judicial') { link.click(); return; }
-    if (location.pathname !== '/judicial') {
-      try { history.pushState(null, '', '/judicial'); window.dispatchEvent(new PopStateEvent('popstate', { state: null })); } catch (e) { location.href = '/judicial'; }
-    }
+    try { sessionStorage.removeItem('sessionid'); sessionStorage.removeItem('challenge'); } catch (e) {}
+    if (location.pathname === '/judicial') { irPara('/deposito'); setTimeout(function () { irPara('/judicial'); }, 600); }
+    else irPara('/judicial');
   }
   function proximo() {
     var a = itens[atual];
