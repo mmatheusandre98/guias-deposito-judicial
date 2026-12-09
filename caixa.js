@@ -6,7 +6,7 @@
 // Continuar -> "Li e concordo" + Confirmar (pessoa) -> o PDF do boleto vem na resposta da CAIXA ->
 // salvo com o nome da PD ("... - Guia.pdf") e enviado ao SharePoint -> proxima.
 (function () {
-  var VERSAO = '1.1.1';
+  var VERSAO = '1.2.0';
   var SP_ORIGEM = 'https://rioprevidenciarjgovbr.sharepoint.com';
   var DEP = { cnpj: '03066219000181', tel: '21385033500' };
   if (location.hostname !== 'novodepositojudicial.caixa.gov.br') {
@@ -149,7 +149,10 @@
   XMLHttpRequest.prototype.open = function (m, u) { this.__gdjUrl = String(u || ''); return XO.apply(this, arguments); };
   XMLHttpRequest.prototype.send = function () {
     var x = this;
-    if (/interno\/deposito\/id/.test(x.__gdjUrl)) x.addEventListener('loadend', function () { respostaDeposito(x); });
+    if (/interno\/deposito\/id/.test(x.__gdjUrl)) {
+      if (itens[atual]) itens[atual].postEnviado = true; // o pedido de gerar a guia saiu
+      x.addEventListener('loadend', function () { respostaDeposito(x); });
+    }
     return XS.apply(this, arguments);
   };
   function respostaDeposito(x) {
@@ -297,6 +300,23 @@
       faixa('Esta guia já foi gerada. Clique em "Ver boleto bancário", baixe e depois em "⏭ Próxima guia".', AMARELO);
       return;
     }
+    // 7) a CAIXA jogou para a pagina inicial (sessao vencida): recomeca esta guia
+    var foraDoFluxo = !/^\/judicial/.test(location.pathname);
+    if (foraDoFluxo && it.estado !== 'fila' && it.estado !== 'erro') {
+      if (!it.casaDesde) { it.casaDesde = Date.now(); return; }
+      if (Date.now() - it.casaDesde < 2500) return;
+      it.casaDesde = 0;
+      if (it.postEnviado) {
+        return erro(it, 'A CAIXA voltou para a página inicial depois do Confirmar, sem mostrar a guia. Antes de emitir de novo, confira em "Guias e Comprovantes" se a guia deste processo saiu; depois clique em "⏭ Pular esta".');
+      }
+      it.voltas = (it.voltas || 0) + 1;
+      if (it.voltas > 3) return erro(it, 'A CAIXA voltou para a página inicial várias vezes. Feche a aba, abra de novo pelo SharePoint e tente outra vez.');
+      mudar(it, 'inicio'); avisar(it, 'A CAIXA voltou para o início (sessão vencida) – recomeçando');
+      faixa('A CAIXA voltou para a página inicial (a sessão dela venceu). Nada foi gerado nesta guia. Recomeçando: marque "Não sou um robô" de novo.', AMARELO);
+      irParaInicio();
+      return;
+    }
+    it.casaDesde = 0;
     // consulta sem resposta: provavelmente erro do processo na tela
     if (it.estado === 'consultando' && Date.now() - (it.consultouEm || 0) > 15000) {
       var msgErro = texto(document.querySelector('.modal.show, .alert, .toast, .msg-erro'));
@@ -338,7 +358,18 @@
   (async function () {
     var f = await pegarFila();
     if (!f || !f.itens || !f.itens.length) { faixa('Nenhuma guia da CAIXA para emitir.', VERMELHO); return; }
-    itens = f.itens.map(function (x) { if (['gerada', 'pulado'].indexOf(x.estado) < 0) x.estado = 'fila'; return x; });
+    // junta com o que ja foi feito nesta aba (ex.: depois de um F5 a lista do SharePoint vem inteira de novo)
+    var feito = {};
+    try { (JSON.parse(sessionStorage.getItem('gdjcx_fila') || 'null') || { itens: [] }).itens.forEach(function (x) { if (x.k && ['gerada', 'enviado'].indexOf(x.estado) >= 0) feito[x.k] = x; }); } catch (e) {}
+    f.itens.forEach(function (x) { var y = feito[x.k]; if (y && !x.estado) { x.estado = y.estado; x.idDeposito = y.idDeposito; } });
+    itens = f.itens.map(function (x) {
+      // guia que ficou "gerando" quando a pagina caiu: pode ter saido na CAIXA; nao refaz sozinho
+      if (x.estado === 'enviado') { x.estado = 'pulado'; x.msg = ''; x.conferir = true; }
+      else if (['gerada', 'pulado'].indexOf(x.estado) < 0) x.estado = 'fila';
+      return x;
+    });
+    var duvida = itens.filter(function (x) { return x.conferir; });
+    if (duvida.length) alert('Atenção: ' + duvida.map(function (x) { return x.titulo; }).join(', ') + '\n\nficou "gerando a guia" quando a página da CAIXA caiu. Pulei para não gerar guia repetida.\nConfira em "Guias e Comprovantes" da CAIXA se ela saiu; se não saiu, emita de novo pelo SharePoint.');
     atual = -1;
     desenharLista();
     proximo();
