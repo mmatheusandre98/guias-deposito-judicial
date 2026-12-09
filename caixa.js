@@ -6,7 +6,7 @@
 // Continuar -> "Li e concordo" + Confirmar (pessoa) -> o PDF do boleto vem na resposta da CAIXA ->
 // salvo com o nome da PD ("... - Guia.pdf") e enviado ao SharePoint -> proxima.
 (function () {
-  var VERSAO = '1.0.0';
+  var VERSAO = '1.0.1';
   var SP_ORIGEM = 'https://rioprevidenciarjgovbr.sharepoint.com';
   var DEP = { cnpj: '03066219000181', tel: '21385033500' };
   if (location.hostname !== 'novodepositojudicial.caixa.gov.br') {
@@ -141,7 +141,7 @@
   }
   function cnpjOk() {
     var e = $('in-cpf');
-    return !!(e && e.value && /0001-81$/.test(e.value) && /FUND/i.test(texto(e.closest('form') || document.body)));
+    return !!(e && e.value && /0001-81$/.test(e.value) && !e.classList.contains('ng-invalid') && /FUND/i.test(texto(document.body)));
   }
 
   // ---------- captura do PDF: a resposta da CAIXA traz o boleto em base64 ----------
