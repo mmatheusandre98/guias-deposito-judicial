@@ -5,12 +5,12 @@ A versão completa, com figuras, está na página do projeto (`index.html`, publ
 ## 1. Instalar (uma vez só)
 
 1. Mostre a barra de favoritos: `Ctrl` + `Shift` + `B`.
-2. Na página do projeto, **arraste** os botões **🏦 Guias BB** e **▶ Preencher BB** para a barra de favoritos. Não clique neles lá.
+2. Na página do projeto, **arraste** os botões **🏦 Guia**, **▶ Preencher BB** e **▶ Preencher CAIXA** para a barra de favoritos. Não clique neles lá.
 3. Na primeira vez que aparecer "pop-up bloqueado" no SharePoint e no site do BB, escolha **Sempre permitir**.
 
 ## 2. Emitir
 
-1. No SharePoint RP Pag, clique em **🏦 Guias BB**. Linha **1 · Buscar**: **🔎 Buscar PDs sem guia** (pasta das Opções, ~30 s), **📂 Só na pasta aberta** (um processo) ou **🗂 Secretaria aberta** (verifica todos os processos da secretaria em que você está no SharePoint, ex.: RP PENSÃO ou SEEDUC). **🏦 Identificar bancos** mostra BB/CAIXA antes de emitir.
+1. No SharePoint RP Pag, clique em **🏦 Guia**. Linha **1 · Buscar**: **🔎 Buscar PDs sem guia** (pasta das Opções, ~30 s), **📂 Só na pasta aberta** (um processo) ou **🗂 Secretaria aberta** (verifica todos os processos da secretaria em que você está no SharePoint, ex.: RP PENSÃO ou SEEDUC). **🏦 Identificar bancos** mostra BB/CAIXA antes de emitir.
 2. Linha **2 · Filtrar**: Secretaria, Competência, Banco e Mostrar (pendentes/concluídas/com problema). Marque as PDs e clique em **▶ Emitir selecionadas**. Abre a aba do banco.
 3. Na aba do BB, clique em **▶ Preencher BB**.
 4. Para cada guia: faixa **amarela** → marque "Não sou um robô"; faixa **verde** → confira e clique em **CONTINUAR**. No comprovante, **você** clica em **IMPRIMIR GUIA** e baixa pela setinha ⬇ (o nome certo `… - Guia` já fica copiado para colar ao salvar), depois **⏭ Próxima guia**. No fim, suba os PDFs pelo **📥 Subir guias baixadas** do SharePoint. Se a janela da guia mostrar "Erro de Configuração", feche e clique em IMPRIMIR GUIA de novo (não emita de novo).

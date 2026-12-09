@@ -1,4 +1,4 @@
-// Guias de Deposito Judicial - botao do SharePoint ("Guias BB")
+// Guias de Deposito Judicial - botao do SharePoint ("Guia"), para guias do BB e da CAIXA
 // 1. Acha as PDs sem guia (pasta base, padrao RP PENSAO) e le o ID / tipo de justica na guia mae.
 // 2. Abre a aba do BB; o botao "Preencher BB" (na aba do BB) pede a fila para este painel.
 // 3. Recebe o andamento e, se der, o PDF da guia; tambem sobe as guias baixadas, com o nome certo.
@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.7.0';
+  var VERSAO = '2.7.1';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
