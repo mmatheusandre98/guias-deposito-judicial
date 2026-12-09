@@ -162,7 +162,7 @@
     <ul>
       <li>O script coloca o número do processo. <b>Você:</b> marque <b>Não sou um robô</b> (quando aparecer); o script clica em Consultar.</li>
       <li>O script escolhe <b>Depósitos Judiciais ou Recursais → Garantia de Juízo</b> e preenche: depositante <b>Outros</b>, CNPJ <code>03.066.219/0001-81</code>, telefone <code>(21) 3850-33500</code>, vencimento <b>30 dias</b> depois de hoje, valor da PD e a observação.</li>
-      <li>Travas: só preenche se a CAIXA achou a <b>conta do processo</b> (depósito em continuação; nunca abre conta nova), se o número do processo da tela é o da PD e confere valor e telefone. Se a conta da tela for diferente da conta da guia mãe, ele para e avisa em vermelho.</li>
+      <li>Travas: só preenche se a CAIXA achou a <b>conta do processo</b> (depósito em continuação; nunca abre conta nova), se o número do processo da tela é o da PD e confere valor e telefone. Se a conta da tela for diferente da conta usada na última guia do processo, ele para e avisa em vermelho.</li>
       <li><b>Você:</b> na confirmação, confira (inclusive a conta judicial), marque <b>Li e concordo</b> e clique em <b>CONFIRMAR</b>.</li>
       <li>O script pega o PDF do boleto, salva como <code>… - Guia.pdf</code>, manda para o SharePoint e abre a próxima.</li>
     </ul>
@@ -219,8 +219,8 @@
     <p>A aba do BB não foi aberta pelo painel (ou o painel foi fechado). Volte ao SharePoint, clique em <b>📋 Copiar lista</b> no painel e cole na caixa que o BB mostrou.</p></details>
   <details><summary>A guia mãe foi lida no banco errado</summary>
     <p>Na coluna <b>Banco</b> da linha, troque "Auto" por <b>BB</b> ou <b>CAIXA</b> e emita de novo. No BB, se o ID não vier, digite o ID na coluna "ID da guia mãe".</p></details>
-  <details><summary>CAIXA: "a tela é de primeiro depósito" / "conta diferente da guia mãe"</summary>
-    <p>Trava de segurança. A CAIXA não achou conta judicial para o número do processo (ou achou outra conta). <b>Nada foi gerado.</b> Confira o número do processo e a guia mãe; se a conta estiver certa, clique em <b>Continuar</b> na tela da CAIXA, senão em <b>⏭ Pular esta</b>.</p></details>
+  <details><summary>CAIXA: "a tela é de primeiro depósito" / "conta diferente da última guia"</summary>
+    <p>Trava de segurança. A CAIXA não achou conta judicial para o número do processo (ou achou outra conta). <b>Nada foi gerado.</b> Confira o número do processo e as guias anteriores; se a conta estiver certa, clique em <b>Continuar</b> na tela da CAIXA, senão em <b>⏭ Pular esta</b>.</p></details>
   <details><summary>Atualizei a página da CAIXA e o quadro sumiu</summary>
     <p>Clique em <b>▶ Preencher CAIXA</b> de novo. Ele oferece continuar a lista de onde parou (as guias já geradas não são refeitas).</p></details>
   <details><summary>"ID não encontrado na guia mãe"</summary>

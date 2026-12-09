@@ -6,7 +6,7 @@
 // Continuar -> "Li e concordo" + Confirmar (pessoa) -> o PDF do boleto vem na resposta da CAIXA ->
 // salvo com o nome da PD ("... - Guia.pdf") e enviado ao SharePoint -> proxima.
 (function () {
-  var VERSAO = '1.1.0';
+  var VERSAO = '1.1.1';
   var SP_ORIGEM = 'https://rioprevidenciarjgovbr.sharepoint.com';
   var DEP = { cnpj: '03066219000181', tel: '21385033500' };
   if (location.hostname !== 'novodepositojudicial.caixa.gov.br') {
@@ -228,7 +228,7 @@
     // 3) mais de uma conta para o processo: a pessoa escolhe
     if (/localizad[ao]s? as seguintes contas/i.test(texto(document.body)) && !$('selectDepositante')) {
       if (it.estado !== 'conta') { mudar(it, 'conta'); avisar(it, 'Escolha a conta judicial na CAIXA'); }
-      faixa('O processo tem mais de uma conta. Escolha a conta da guia mãe e continue.', AMARELO);
+      faixa('O processo tem mais de uma conta. Escolha a conta usada nas guias anteriores e continue.', AMARELO);
       return;
     }
     // 4) confirmacao: "Li e concordo" + Confirmar (pessoa)
@@ -279,10 +279,10 @@
         return erro(it, 'Faltou algum dado no formulário' + (ruins.length ? ' (' + ruins.join(', ') + ')' : '') + '.');
       }
       if (divergente) {
-        // conta diferente da guia mae: preenche, mas nao segue sozinho
+        // conta diferente da ultima guia do processo: preenche, mas nao segue sozinho
         marcar(cont);
-        avisar(it, 'Conta da CAIXA diferente da guia mãe – confira', 'er');
-        faixa('Atenção: a CAIXA mostra ' + esc(contaTela) + ', mas a guia mãe é da conta ' + esc(it.conta.ag + '.' + it.conta.op + '.' + it.conta.nu + '-' + it.conta.dv) +
+        avisar(it, 'Conta da CAIXA diferente da última guia – confira', 'er');
+        faixa('Atenção: a CAIXA mostra ' + esc(contaTela) + ', mas a última guia deste processo foi na conta ' + esc(it.conta.ag + '.' + it.conta.op + '.' + it.conta.nu + '-' + it.conta.dv) +
           '.<br>Confira. Se estiver certo, clique em Continuar na tela; senão, "⏭ Pular esta".', VERMELHO);
         return;
       }

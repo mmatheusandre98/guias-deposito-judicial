@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.5.0';
+  var VERSAO = '2.5.1';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -49,7 +49,8 @@
   async function inflar(u8) {
     var ds = new DecompressionStream('deflate'), w = ds.writable.getWriter(), r = ds.readable.getReader(), partes = [], tam = 0;
     w.write(u8).catch(function () {}); w.close().catch(function () {});
-    try { while (true) { var x = await r.read(); if (x.done) break; partes.push(x.value); tam += x.value.length; } } catch (e) {}
+    function lerComPrazo() { return Promise.race([r.read(), sleep(5000).then(function () { throw new Error('prazo'); })]); }
+    try { while (true) { var x = await lerComPrazo(); if (x.done) break; partes.push(x.value); tam += x.value.length; } } catch (e) { try { r.cancel(); } catch (e2) {} }
     var out = new Uint8Array(tam), p = 0;
     partes.forEach(function (c) { out.set(c, p); p += c.length; });
     return out;
@@ -197,10 +198,15 @@
   // (ela le o PDF por dentro) se a guia tem o codigo da CAIXA (104-0)
   async function maeEhCaixaPelaBusca(fileId) {
     try {
-      var f = await api("web/GetFileById('" + fileId + "')?$select=ServerRelativeUrl");
-      var q = "'\"104-0\" path:\"" + (location.origin + f.ServerRelativeUrl).replace(/"/g, '').replace(/'/g, "''") + "\"'";
-      var j = await api("search/query?querytext=" + encodeURIComponent(q) + "&rowlimit=1&selectproperties='Path'");
-      return ((((j.PrimaryQueryResult || {}).RelevantResults || {}).Table || {}).Rows || []).length > 0;
+      var f = await api("web/GetFileById('" + fileId + "')?$select=Name,ServerRelativeUrl");
+      // busca pelo nome (o endereco inteiro deixaria a URL comprida demais) e confere o caminho
+      var q = "'\"104-0\" filename:\"" + f.Name.replace(/\.pdf$/i, '').replace(/["']/g, ' ').slice(0, 120) + "\"'";
+      var j = await api("search/query?querytext=" + encodeURIComponent(q) + "&rowlimit=20&selectproperties='Path'");
+      var rows = ((((j.PrimaryQueryResult || {}).RelevantResults || {}).Table || {}).Rows || []);
+      return rows.some(function (r) {
+        var c = (r.Cells || []).filter(function (x) { return x.Key === 'Path'; })[0];
+        try { return c && decodeURIComponent(c.Value).slice(-f.ServerRelativeUrl.length) === f.ServerRelativeUrl; } catch (e) { return false; }
+      });
     } catch (e) { return false; }
   }
   async function lerMae(fileId) {
@@ -212,13 +218,10 @@
     var bb = /\b001-9\b|BANCO DO BRASIL/i.test(txt);
     var caixa = /\b104-0\b|CAIXA ECON/i.test(txt) && !(bb && m);
     if (!m && !caixa && !bb) caixa = await maeEhCaixaPelaBusca(fileId);
-    // conta judicial da CAIXA (ex.: 2732.042.04906896-3) para conferir na tela da CAIXA
-    var mc = /\b(\d{4})\s*[.\/]\s*(\d{3})\s*[.\/]\s*(\d{8})\s*-\s*(\d)\b/.exec(txt);
-    var conta = caixa && mc ? { ag: mc[1], op: mc[2], nu: mc[3], dv: mc[4] } : null;
     var tipo = /TRIBUNAL REGIONAL DO TRABALHO|TRT\s+\d|JUSTI[ÇC]A DO TRABALHO|VARA DO TRABALHO/i.test(txt) ? 'T'
       : /JUSTI[ÇC]A FEDERAL|TRIBUNAL REGIONAL FEDERAL|\bTRF\b|SE[ÇC][ÃA]O JUDICI[ÁA]RIA/i.test(txt) ? 'F'
       : /TRIBUNAL DE JUSTI[ÇC]A|JUSTI[ÇC]A DO ESTADO/i.test(txt) ? 'E' : '';
-    var res = { id: m && !caixa ? m[1] : '', tipo: tipo, caixa: caixa, conta: conta };
+    var res = { id: m && !caixa ? m[1] : '', tipo: tipo, caixa: caixa };
     if (res.id || res.caixa) { cache[fileId] = res; gravarLS('gdj_ids3', cache); }
     return res;
   }
@@ -399,7 +402,7 @@
         '<td>' + l.comp.mm + '/' + l.comp.aaaa + '</td><td style="white-space:nowrap">R$ ' + esc(l.valor) + '</td>' +
         '<td><select class="tipo"><option value="">?</option>' + ['E', 'T', 'F'].map(function (t) { return '<option value="' + t + '"' + (l.tipo === t ? ' selected' : '') + '>' + TIPOS[t] + '</option>'; }).join('') + '</select></td>' +
         '<td><select class="banco" title="Banco da guia mãe (Auto = o painel lê na guia mãe)">' + [['', 'Auto'], ['BB', 'BB'], ['CAIXA', 'CAIXA']].map(function (b) { return '<option value="' + b[0] + '"' + ((l.bancoManual || '') === b[0] ? ' selected' : '') + '>' + b[1] + (b[0] === '' && l.banco ? ' (' + l.banco + ')' : '') + '</option>'; }).join('') + '</select></td>' +
-        '<td>' + (off ? '<span class="gdj_er">sem guia mãe</span>' : bancoDe(l) === 'CAIXA' ? '<small title="A CAIXA acha a conta pelo número do processo">' + (l.contaMae ? 'conta ' + esc(fmtConta(l.contaMae)) : 'conta pelo processo') + '</small>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
+        '<td>' + (off ? '<span class="gdj_er">sem guia mãe</span>' : bancoDe(l) === 'CAIXA' ? '<small title="A CAIXA acha a conta pelo número do processo; o script confere com a conta da última guia">' + (l.contaRef ? 'última guia: ' + esc(fmtConta(l.contaRef)) : 'conta pelo processo') + '</small>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
         '<td class="st ' + (l.stc ? 'gdj_' + l.stc : '') + '">' + htmlStatus(l) + '</td>' +
         '<td><button class="gdj_clip" title="Subir o PDF desta guia (já sai com o nome certo)">📎</button></td></tr>';
     });
@@ -439,15 +442,30 @@
 
   // ---------- emitir: prepara a lista e abre a aba do BB ----------
   async function aindaSemGuia(l) {
+    l.guiasAnteriores = [];
     for (var i = 0; i < l.caso.anos.length; i++) {
       var arqs = await arquivosDe(l.caso.anos[i].UniqueId);
       for (var k = 0; k < arqs.length; k++) {
         if (!ehGuia(arqs[k].Name)) continue;
         var c = competencia(arqs[k].Name);
         if (c && c.mm === l.comp.mm && c.aaaa === l.comp.aaaa) return false;
+        if (c) l.guiasAnteriores.push({ id: arqs[k].UniqueId, chave: c.aaaa + c.mm });
       }
     }
     return true;
+  }
+  // Conta judicial usada na guia mensal mais recente do processo (CAIXA): a tela da CAIXA tem que mostrar a mesma.
+  // (A guia mae pode ser de outra conta, entao a referencia e a ultima guia mensal.)
+  async function contaUltimaGuia(l) {
+    var gs = (l.guiasAnteriores || []).slice().sort(function (a, b) { return b.chave.localeCompare(a.chave); }).slice(0, 2);
+    for (var i = 0; i < gs.length; i++) {
+      try {
+        var txt = await textoPdf(await baixarArquivo(gs[i].id));
+        var mc = /txtConta\s+(\d{4})\.(\d{3})\.(\d{8})-(\d)/.exec(txt) || /CONTA\s*:?\s*(\d{4})\.(\d{3})\.(\d{8})-(\d)/i.exec(txt);
+        if (mc) return { ag: mc[1], op: mc[2], nu: mc[3], dv: mc[4] };
+      } catch (e) {}
+    }
+    return null;
   }
   var abaBB = null;
   async function emitir() {
@@ -473,14 +491,15 @@
           status(l, 'Lendo a guia mãe…', 'an');
           var m = await lerMae(l.maeId);
           l.banco = m.caixa ? 'CAIXA' : 'BB';
-          l.contaMae = m.conta || null;
           if (!l.idMae && !m.caixa) l.idMae = m.id;
           if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
         }
         if (bancoDe(l) === 'BB' && !l.idMae) { status(l, 'ID não encontrado na guia mãe – digite o ID (ou escolha o banco) e emita de novo', 'er'); continue; }
         if (bancoDe(l) === 'CAIXA') {
           if (!digitos(l.proc) || digitos(l.proc).length !== 20) { status(l, 'Número do processo incompleto no nome da pasta/PD – corrija e busque de novo', 'er'); continue; }
-          itensCX.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, valor: l.valor, obs: obs(l.comp), conta: l.contaMae || null });
+          status(l, 'Lendo a conta da última guia…', 'an');
+          l.contaRef = await contaUltimaGuia(l);
+          itensCX.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, valor: l.valor, obs: obs(l.comp), conta: l.contaRef || null });
           status(l, 'Na fila da CAIXA', 'an');
           continue;
         }
