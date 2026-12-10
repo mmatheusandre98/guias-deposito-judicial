@@ -35,7 +35,7 @@ Botão **🕘 Histórico** (linha 1). Escolha em **Mostrar**:
 - **Guias que subiram – todos os colegas** – busca no SharePoint, com quem subiu;
 - **Correções e exclusões** – guias movidas para a pasta certa ou mandadas para a Lixeira.
 
-Filtre por período (hoje, 7 dias, 30 dias, tudo) e por nome/mês, e use **📋 Copiar a lista** para mandar a alguém. "Emitidas" e "por mim" ficam guardados no computador/navegador de quem usou (a partir da v3.7.0).
+Filtre por período (hoje, 7 dias, 30 dias, tudo) e por nome/mês, e marque as linhas que quiser (ou "marcar todas da tela") e use **📋 Copiar as marcadas** (ou **📋 Copiar a lista toda**) para colar no Teams: vai pessoa, mês, valor, quando, o que foi feito e os links da guia e da pasta. "Emitidas" e "por mim" ficam guardados no computador/navegador de quem usou (a partir da v3.7.0).
 
 ### ✅ Conferir guias
 

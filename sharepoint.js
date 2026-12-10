@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.9.0';
+  var VERSAO = '3.10.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -940,12 +940,14 @@
       '<option value="">Tudo (neste computador)</option></select> ' +
       'Período <select id="gdj_hPer"><option value="0">Hoje</option><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="">Tudo</option></select> ' +
       '<input type="text" id="gdj_hTxt" placeholder="Nome ou mês (ex.: 10/2026)" style="width:180px"> ' +
-      '<button class="gdj_btn sec" id="gdj_hCopiar">📋 Copiar a lista</button></p>' +
+      '</p><p style="margin:0 0 6px"><label><input type="checkbox" id="gdj_hTodas"> marcar todas da tela</label> ' +
+      '<button class="gdj_btn sec pq" id="gdj_hCopiarSel" disabled>📋 Copiar as marcadas</button> ' +
+      '<button class="gdj_btn sec pq" id="gdj_hCopiar">📋 Copiar a lista toda</button></p>' +
       '<div id="gdj_hArea"></div><p style="margin:4px 0 0;color:#777"><small>"Emitidas" e "por mim" ficam guardados neste computador/navegador (a partir da versão 3.7.0). "Todos os colegas" busca no SharePoint (arquivo recém-enviado pode levar alguns minutos para aparecer na busca).</small></p>';
     $('gdj_envBox').innerHTML = '<div class="gdj_caixa">' + h + '</div>';
     $('gdj_body').scrollTop = 0;
     $('gdj_fecHist').onclick = function () { $('gdj_envBox').innerHTML = ''; };
-    var lista = [], cacheSP = {}, pedido = 0;
+    var lista = [], cacheSP = {}, pedido = 0, atual = [];
     async function carregar() {
       var meu = ++pedido; // so a ultima escolha vale (a busca anterior pode terminar depois)
       var ver = $('gdj_hVer').value, per = $('gdj_hPer').value, desde = null;
@@ -973,22 +975,34 @@
     function quando(t) { var d = new Date(t); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
     function desenharHist() {
       var v = filtrada(), ver = $('gdj_hVer').value;
-      if (!v.length) { $('gdj_hArea').innerHTML = '<p style="color:#666">Nada neste período.</p>'; return; }
-      var hh = '<p style="margin:0 0 4px"><b>' + v.length + '</b> registro(s)</p><table id="gdj_up"><tr><th>Quando</th>' + (ver ? '' : '<th>O quê</th>') + '<th>Pessoa</th><th>Comp.</th><th>Valor</th>' +
+      atual = v.slice(0, 1000); $('gdj_hTodas').checked = false;
+      if (!v.length) { $('gdj_hArea').innerHTML = '<p style="color:#666">Nada neste período.</p>'; contaSel(); return; }
+      var hh = '<p style="margin:0 0 4px"><b>' + v.length + '</b> registro(s)</p><table id="gdj_up"><tr><th></th><th>Quando</th>' + (ver ? '' : '<th>O quê</th>') + '<th>Pessoa</th><th>Comp.</th><th>Valor</th>' +
         (ver === 'sp' ? '<th>Quem subiu</th>' : '<th>Banco</th>') + '<th>Links</th><th>Obs.</th></tr>';
-      v.slice(0, 1000).forEach(function (e) {
-        hh += '<tr><td style="white-space:nowrap">' + quando(e.t) + '</td>' + (ver ? '' : '<td>' + esc(TIPOS_HIST[e.tipo] || e.tipo) + '</td>') +
+      atual.forEach(function (e, i) {
+        hh += '<tr><td><input type="checkbox" class="hSel" data-i="' + i + '"></td><td style="white-space:nowrap">' + quando(e.t) + '</td>' + (ver ? '' : '<td>' + esc(TIPOS_HIST[e.tipo] || e.tipo) + '</td>') +
           '<td><b>' + esc(e.pessoa) + '</b>' + (e.sec ? '<br><small style="color:#777">' + esc(e.sec) + '</small>' : '') + '</td><td>' + esc(e.comp) + '</td><td style="white-space:nowrap">R$ ' + esc(e.valor) + '</td>' +
           '<td>' + esc(ver === 'sp' ? e.quem : (e.banco || '')) + '</td>' +
           '<td style="white-space:nowrap">' + (e.arq ? '<a href="' + esc(linkArquivo(e.arq)) + '" target="_blank">📄 guia</a> ' : '') + (e.pasta ? '<a href="' + esc(linkPasta(e.pasta)) + '" target="_blank">📂 pasta</a>' : '') + '</td>' +
           '<td><small>' + esc((e.idGuia ? 'ID ' + e.idGuia + ' ' : '') + (e.obs || '')) + '</small></td></tr>';
       });
       $('gdj_hArea').innerHTML = hh + '</table>';
+      Array.prototype.forEach.call($('gdj_hArea').querySelectorAll('input.hSel'), function (c) { c.onchange = contaSel; });
+      contaSel();
     }
+    function marcadasHist() { return Array.prototype.slice.call($('gdj_hArea').querySelectorAll('input.hSel')).filter(function (c) { return c.checked; }).map(function (c) { return atual[+c.dataset.i]; }); }
+    function contaSel() {
+      var n = marcadasHist().length;
+      $('gdj_hCopiarSel').disabled = !n;
+      $('gdj_hCopiarSel').textContent = '📋 Copiar as marcadas' + (n ? ' (' + n + ')' : '');
+    }
+    $('gdj_hTodas').onchange = function () { var v = this.checked; Array.prototype.forEach.call($('gdj_hArea').querySelectorAll('input.hSel'), function (c) { c.checked = v; }); contaSel(); };
     $('gdj_hVer').onchange = $('gdj_hPer').onchange = carregar;
     $('gdj_hTxt').oninput = desenharHist;
-    $('gdj_hCopiar').onclick = function () {
-      var v = filtrada(), bt = this; if (!v.length) return;
+    $('gdj_hCopiar').onclick = function () { copiarHist(filtrada(), this, '📋 Copiar a lista toda'); };
+    $('gdj_hCopiarSel').onclick = function () { copiarHist(marcadasHist(), this, ''); };
+    function copiarHist(v, bt, rotulo) {
+      if (!v.length) return;
       var tit = 'Histórico – ' + $('gdj_hVer').selectedOptions[0].textContent + ' – ' + $('gdj_hPer').selectedOptions[0].textContent + ' – ' + v.length + ' registro(s)';
       var txt = [tit, ''], html = ['<p><b>' + esc(tit) + '</b></p>'];
       v.forEach(function (e, i) {
@@ -999,12 +1013,12 @@
         html.push('<p><b>' + esc(cab) + '</b><br>' + esc(det) + '<br>' + (lg ? '<a href="' + esc(lg) + '">📄 Abrir guia</a> &nbsp;·&nbsp; ' : '') + (lp ? '<a href="' + esc(lp) + '">📂 Abrir pasta</a>' : '') + '</p>');
       });
       var plano = txt.join('\n').trim(), rico = html.join('');
-      function ok() { bt.textContent = '✔ Copiado'; setTimeout(function () { bt.textContent = '📋 Copiar a lista'; }, 2500); }
+      function ok() { bt.textContent = '✔ Copiado – cole no Teams'; setTimeout(function () { if (rotulo) bt.textContent = rotulo; else contaSel(); }, 2500); }
       try {
         if (window.ClipboardItem) navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([rico], { type: 'text/html' }), 'text/plain': new Blob([plano], { type: 'text/plain' }) })]).then(ok, function () { navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); }); });
         else navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); });
       } catch (e) { prompt('Copie:', plano); }
-    };
+    }
     carregar();
   }
 
