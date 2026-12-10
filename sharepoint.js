@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.11.0';
+  var VERSAO = '3.12.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -1138,7 +1138,7 @@
         '</select></p>';
       h += '<p style="margin:0 0 6px"><label><input type="checkbox" id="gdj_confTodas"> marcar todas da tela</label> ' +
         '<button class="gdj_btn sec" id="gdj_confErros">Marcar só as com erro (⛔)</button> ' +
-        '<button class="gdj_btn sec" id="gdj_confCopiar" disabled>📋 Copiar links das marcadas</button> ' +
+        '<button class="gdj_btn" id="gdj_confCopiar" disabled title="Copia as linhas marcadas (problema, o que fazer e links) para colar no Teams – não apaga nada">📋 Copiar as marcadas (sem excluir)</button> ' +
         '<button class="gdj_btn sec" id="gdj_confReemitir" disabled title="Para cada guia marcada (de outra pessoa ou com valor errado): emite a guia certa da PD desta pasta; quando a nova subir, a errada sai da pasta">🔁 Reemitir as marcadas</button> ' +
         '<button class="gdj_btn sec" id="gdj_confExcluir" disabled title="Manda para a Lixeira do SharePoint as guias marcadas que são de outra pessoa/processo ou com valor diferente do da PD">🗑 Excluir as marcadas</button> ' +
         '<button class="gdj_btn sec" id="gdj_confCopiarExc" style="display:none" title="Copia, de todas as guias excluídas agora, o problema e o link da pasta, para mandar a quem vai verificar e emitir a correta">📋 Copiar as excluídas</button></p>';
@@ -1146,7 +1146,7 @@
       probs.forEach(function (x, i) {
         x.linhaConf = i;
         var url = arqUrl(x.a, x.f.Name), np = NOMES_PROB[x.tipo];
-        h += '<tr data-c="' + i + '"><td><input type="checkbox" class="confSel" data-i="' + i + '"></td><td><a href="' + esc(linkArquivo(url)) + '" target="_blank">📄 ' + esc(x.f.Name.slice(-95)) + '</a><br><a href="' + esc(linkPasta(x.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 abrir pasta</small></a></td>' +
+        h += '<tr data-c="' + i + '"><td style="white-space:nowrap"><input type="checkbox" class="confSel" data-i="' + i + '"> <button class="gdj_clip confUm" data-i="' + i + '" title="Copiar só esta (sem excluir)">📋</button></td><td><a href="' + esc(linkArquivo(url)) + '" target="_blank">📄 ' + esc(x.f.Name.slice(-95)) + '</a><br><a href="' + esc(linkPasta(x.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 abrir pasta</small></a></td>' +
           '<td><span class="gdj_' + np[0] + '">' + np[1] + '</span>' + (x.tipo === 'valor' ? '<br><small>arquivo diz R$ ' + esc(x.k.valor) + '</small>' : '') + '</td>' +
           '<td>' + (x.g ? resumoGuia(x.g) : esc(x.erro || '')) + '</td>' +
           '<td class="dest">' + (x.copiaDe ? '<small>É uma <b>cópia</b>: a guia certa já está na pasta de <b>' + esc(pessoaDe(x.copiaDe.f.Name)) + '</b>. Esta cópia pode ir para a Lixeira.</small>' : x.destino ? '<b>' + esc(pessoaDe(x.destino.f.Name)) + '</b> ' + x.destino.k.mm + '/' + x.destino.k.aaaa + (x.destinoDuvida ? ' <span class="gdj_an">(confira o mês)</span>' : '') +
@@ -1184,7 +1184,7 @@
     function atualiza() {
       var n = caixas().filter(function (c) { return c.checked; }).length;
       $('gdj_confCopiar').disabled = !n;
-      $('gdj_confCopiar').textContent = '📋 Copiar links das marcadas' + (n ? ' (' + n + ')' : '');
+      $('gdj_confCopiar').textContent = '📋 Copiar as marcadas (sem excluir)' + (n ? ' (' + n + ')' : '');
       var nx = probs.filter(function (x) { return x.excluida; }).length;
       $('gdj_confCopiarExc').style.display = nx ? '' : 'none';
       $('gdj_confCopiarExc').textContent = '📋 Copiar as excluídas (' + nx + ') – problema e link da pasta';
@@ -1241,6 +1241,9 @@
     $('gdj_confCopiar').onclick = function () {
       copiarConf(caixas().filter(function (c) { return c.checked; }).map(function (c) { return probs[+c.dataset.i]; }), this, '');
     };
+    Array.prototype.forEach.call($('gdj_envBox').querySelectorAll('button.confUm'), function (b) {
+      b.onclick = function () { copiarConf([probs[+b.dataset.i]], b, ''); };
+    });
     $('gdj_confCopiarExc').onclick = function () {
       copiarConf(probs.filter(function (x) { return x.excluida; }), this, 'Guias excluídas para verificar e corrigir');
     };
@@ -1260,6 +1263,13 @@
         if (x.copiaDe) det.push('É uma cópia: a guia certa já está na pasta de ' + pessoaDe(x.copiaDe.f.Name));
         else if (x.destino) det.push('Esta guia é de: ' + pessoaDe(x.destino.f.Name) + ' – ' + x.destino.k.mm + '/' + x.destino.k.aaaa);
         if (x.excluida) det.push('Situação: a guia errada foi EXCLUÍDA (está na Lixeira do SharePoint). A pasta ficou sem guia deste mês – verificar e emitir a correta.');
+        else det.push('O que fazer: ' + ({
+          outra: x.copiaDe ? 'é só uma cópia – pode excluir esta' : x.destino ? 'mover para a pasta certa e emitir a guia certa desta PD' : 'conferir de quem é a guia e emitir a guia certa desta PD',
+          valor: 'NÃO PAGAR esta guia; emitir de novo com o valor da PD',
+          proc: 'conferir se o processo da guia é o certo para esta PD (é da mesma pessoa, mas outro número)',
+          dup: 'a mesma guia está em mais de uma pasta – conferir qual é a certa',
+          erro: 'abrir a guia e conferir à mão'
+        }[x.tipo] || 'conferir'));
         var lg = x.excluida ? '' : linkArquivo(arqUrl(x.a, x.f.Name)), lp = linkPasta(x.a.ServerRelativeUrl), lc = x.destino && !x.copiaDe ? linkPasta(x.destino.a.ServerRelativeUrl) : '';
         // texto simples: cada link sozinho na linha, sem espacos
         txt.push(cab, prob);
@@ -1274,7 +1284,10 @@
           (lc ? ' &nbsp;·&nbsp; <a href="' + esc(lc) + '">📂 Pasta certa</a>' : '') + '</p>');
       });
       var plano = txt.join('\n').trim(), rico = html.join('');
-      function ok() { bt.textContent = '✔ Copiado – cole no Teams ou no e-mail'; setTimeout(atualiza, 3000); }
+      function ok() {
+        if (bt.classList.contains('confUm')) { bt.textContent = '✔'; setTimeout(function () { bt.textContent = '📋'; }, 2000); return; }
+        bt.textContent = '✔ Copiado – cole no Teams ou no e-mail'; setTimeout(atualiza, 3000);
+      }
       try {
         if (window.ClipboardItem) {
           navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([rico], { type: 'text/html' }), 'text/plain': new Blob([plano], { type: 'text/plain' }) })])
