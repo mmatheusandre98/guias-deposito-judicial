@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.8.0';
+  var VERSAO = '3.9.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -344,28 +344,40 @@
 
   // ---------- painel ----------
   var linhas = [], fila = null, filaCX = null, preparando = false, ultimosCasos = [];
-  var css = '#gdj_ov{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:13px Segoe UI,Arial,sans-serif;color:#222}' +
-    '#gdj_box{background:#fff;border-radius:10px;width:1180px;max-width:97vw;height:92vh;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.4);overflow:hidden}' +
-    '#gdj_head{padding:10px 16px;background:#0b5cad;color:#fff;display:flex;align-items:center;gap:10px}#gdj_head b{flex:1;font-size:15px}#gdj_head small{opacity:.8;font-weight:400}' +
-    '#gdj_head button{background:#fff;color:#0b5cad;border:0;border-radius:4px;padding:4px 10px;cursor:pointer}' +
-    '#gdj_cfg{display:none;padding:10px 16px;background:#f8fafc;border-bottom:1px solid #e3e8ef;line-height:2}#gdj_cfg input[type=text]{width:100%;padding:4px;border:1px solid #bbb;border-radius:4px}' +
-    '.gdj_sec{padding:8px 16px;border-bottom:1px solid #eef1f5;display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
-    '.gdj_sec .rot{font-size:11px;font-weight:700;color:#6b7a8c;text-transform:uppercase;letter-spacing:.04em;min-width:62px}' +
-    '.gdj_sec select,.gdj_sec input[type=text]{padding:5px 6px;border:1px solid #c5ced9;border-radius:4px;background:#fff}' +
+  var css = '#gdj_ov{position:fixed;inset:0;z-index:2147483000;background:rgba(15,25,40,.45);display:flex;align-items:center;justify-content:center;font:13px "Segoe UI",Arial,sans-serif;color:#1f2a37}' +
+    '#gdj_box{background:#f5f7fa;border-radius:12px;width:1200px;max-width:97vw;height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.35);overflow:hidden;transition:width .15s,height .15s}' +
+    '#gdj_head{padding:8px 12px 8px 16px;background:linear-gradient(90deg,#0a4f96,#0b5cad 60%,#1570c9);color:#fff;display:flex;align-items:center;gap:8px;user-select:none;flex:none}' +
+    '#gdj_head b{flex:1;font-size:15px;letter-spacing:.01em}#gdj_head small{opacity:.8;font-weight:400}' +
+    '#gdj_head button{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:3px 10px;cursor:pointer;font-size:12px}#gdj_head button:hover{background:rgba(255,255,255,.28)}' +
+    '#gdj_head .jan{width:30px;padding:3px 0;text-align:center;font-size:13px}#gdj_head #gdj_fechar:hover{background:#c42b1c;border-color:#c42b1c}' +
+    // minimizado: vira uma barra no canto e libera o SharePoint para usar
+    '#gdj_ov.min{background:none;pointer-events:none;align-items:flex-end;justify-content:flex-end}' +
+    '#gdj_ov.min #gdj_box{pointer-events:auto;width:430px;height:auto;margin:0 18px 18px 0;border-radius:10px}' +
+    '#gdj_ov.min #gdj_box>*:not(#gdj_head):not(#gdj_foot){display:none}#gdj_ov.min #gdj_foot button{display:none!important}#gdj_ov.min #gdj_foot{padding:6px 12px;font-size:12px}' +
+    '#gdj_ov.min #gdj_head small,#gdj_ov.min #gdj_btnCfg{display:none}' +
+    // maximizado: tela inteira
+    '#gdj_ov.max #gdj_box{width:100vw;max-width:100vw;height:100vh;border-radius:0}' +
+    '#gdj_cfg{display:none;padding:10px 16px;background:#fff;border-bottom:1px solid #e3e8ef;line-height:2;flex:none}#gdj_cfg input[type=text]{width:100%;padding:5px;border:1px solid #c5ced9;border-radius:6px}' +
+    '#gdj_topo{flex:none;padding:8px 12px 2px;display:flex;flex-direction:column;gap:6px}' +
+    '.gdj_sec{padding:7px 12px;background:#fff;border:1px solid #e1e7ef;border-radius:9px;display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;box-shadow:0 1px 2px rgba(16,24,40,.04)}' +
+    '.gdj_sec .rot{font-size:10.5px;font-weight:700;color:#0b5cad;background:#e8f1fb;border-radius:10px;padding:3px 9px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}' +
+    '.gdj_sec .grp{font-size:11px;color:#8593a3;margin-left:2px}' +
+    '.gdj_sec select,.gdj_sec input[type=text]{padding:4px 6px;border:1px solid #c5ced9;border-radius:6px;background:#fff;font-size:12.5px}' +
     '.gdj_sep{width:1px;align-self:stretch;background:#e3e8ef;margin:0 4px}' +
     '#gdj_resumo{display:flex;gap:6px;flex-wrap:wrap;flex:1}.gdj_chip{padding:3px 9px;border-radius:12px;background:#f0f3f7;color:#3d4a5c;font-size:12px;white-space:nowrap;border:1px solid transparent}' +
     '#gdj_resumo .gdj_chip{cursor:pointer}#gdj_resumo .gdj_chip:hover{border-color:#0b5cad}#gdj_resumo .gdj_chip.ativo{border-color:#0b5cad;box-shadow:0 0 0 2px #0b5cad inset;font-weight:700}' +
     '.gdj_chip b{font-weight:700}.gdj_chip.ok{background:#e6f4e6;color:#0e5c0e}.gdj_chip.an{background:#fff4d6;color:#7a5c00}.gdj_chip.er{background:#fde7e9;color:#8e1f27}.gdj_chip.bb{background:#fff7cc;color:#5c4a00}.gdj_chip.cx{background:#e3f0fb;color:#00477f}' +
-    '#gdj_body{flex:1;overflow:auto;padding:0 16px 10px}' +
-    '#gdj_tab{width:100%;border-collapse:collapse}#gdj_tab th{position:sticky;top:0;background:#f4f7fb;text-align:left;padding:7px 6px;border-bottom:1px solid #d9e3ef;z-index:1;font-size:12px;color:#3d4a5c}' +
+    '#gdj_body{flex:1;overflow:auto;margin:6px 12px 8px;padding:0 10px 8px;background:#fff;border:1px solid #e1e7ef;border-radius:9px}' +
+    '#gdj_tab{width:100%;border-collapse:collapse}#gdj_tab tr:hover td{background:#f3f8fe}#gdj_tab th{position:sticky;top:0;background:#fff;text-align:left;padding:7px 6px;border-bottom:1px solid #d9e3ef;z-index:1;font-size:12px;color:#3d4a5c}' +
     '#gdj_tab td{border-bottom:1px solid #eef1f5;padding:6px;vertical-align:middle}#gdj_tab tr.off td{color:#999}' +
     '#gdj_tab tr.g-feita td{background:#f5fbf5}#gdj_tab tr.g-andamento td{background:#fffcf0}#gdj_tab tr.g-erro td{background:#fff7f7}#gdj_tab tr.g-semmae td{background:#fafafa}' +
     '#gdj_tab select{padding:2px;border:1px solid #c5ced9;border-radius:3px;font-size:12px}' +
     '#gdj_tab input.id{width:150px;font:12px Consolas,monospace;padding:3px;border:1px solid #ccc;border-radius:3px}' +
     '.gdj_bk{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:700}.gdj_bk.BB{background:#ffe680;color:#4a3b00}.gdj_bk.CAIXA{background:#005ca9;color:#fff}' +
     '.gdj_ok{color:#107c10;font-weight:600}.gdj_er{color:#a4262c;font-weight:600}.gdj_an{color:#8a6d00;font-weight:600}' +
-    '#gdj_foot{padding:10px 16px;border-top:1px solid #e3e8ef;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fafbfd}#gdj_foot #gdj_info{flex:1;color:#555;min-width:220px}' +
-    '.gdj_btn{padding:7px 14px;border-radius:4px;border:1px solid #0b5cad;background:#0b5cad;color:#fff;cursor:pointer;white-space:nowrap}.gdj_btn.sec{background:#fff;color:#0b5cad}.gdj_btn.cx{background:#005ca9;border-color:#005ca9}.gdj_btn.bb{background:#fcfc30;border-color:#c9b800;color:#2a2a7a;font-weight:600}.gdj_btn:disabled{opacity:.45;cursor:default}' +
+    '#gdj_foot{flex:none;padding:8px 14px;border-top:1px solid #e1e7ef;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff}#gdj_foot #gdj_info{flex:1;color:#4a5868;min-width:220px}' +
+    '.gdj_btn{padding:7px 14px;border-radius:6px;border:1px solid #0b5cad;background:#0b5cad;color:#fff;cursor:pointer;white-space:nowrap;font-size:13px;transition:background .1s,box-shadow .1s}.gdj_btn:not(:disabled):hover{box-shadow:0 1px 4px rgba(11,92,173,.35);filter:brightness(1.05)}.gdj_btn.sec{background:#fff;color:#0b5cad}.gdj_btn.sec:not(:disabled):hover{background:#eef5fd}' +
+    '.gdj_btn.pq{padding:4px 9px;font-size:12px;border-radius:6px}.gdj_btn.cx{background:#005ca9;border-color:#005ca9}.gdj_btn.bb{background:#fcfc30;border-color:#c9b800;color:#2a2a7a;font-weight:600}.gdj_btn:disabled{opacity:.45;cursor:default}' +
     '.gdj_clip{cursor:pointer;border:0;background:none;font-size:15px}' +
     '.gdj_caixa{margin:10px 0;border:1px solid #d9e3ef;border-radius:8px;padding:10px 12px;background:#f8fbff}.gdj_caixa h4{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}.gdj_caixa h4 span{flex:1}' +
     '#gdj_drop{border:2px dashed #0b5cad;border-radius:8px;padding:16px;text-align:center;color:#0b5cad;cursor:pointer;background:#fff}#gdj_drop.over{background:#e8f1fb}' +
@@ -374,20 +386,24 @@
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var ov = document.createElement('div'); ov.id = 'gdj_ov';
   ov.innerHTML = '<div id="gdj_box"><div id="gdj_head"><b>Guias de depósito judicial <small>· BB e CAIXA · v' + VERSAO + '</small></b>' +
-    '<button id="gdj_btnCfg" title="Pasta onde procurar, observação, envio ao SharePoint">⚙ Opções</button><button id="gdj_fechar">✕ Fechar</button></div>' +
+    '<button id="gdj_btnCfg" title="Pasta onde procurar, observação, envio ao SharePoint">⚙ Opções</button>' +
+    '<button id="gdj_min" class="jan" title="Minimizar (vira uma barrinha no canto; dá para usar o SharePoint)">—</button>' +
+    '<button id="gdj_max" class="jan" title="Tela inteira / tamanho normal (ou dois cliques na barra azul)">▢</button>' +
+    '<button id="gdj_fechar" class="jan" title="Fechar (os dados continuam; clique no favorito para abrir de novo)">✕</button></div>' +
     '<div id="gdj_cfg">Pasta onde procurar (ex.: RP PENSÃO, SEEDUC…):<br><input type="text" id="gdj_base"><br>' +
     '<label><input type="checkbox" id="gdj_acento"> Observação com acento ("Retenção … competência")</label><br>' +
     '<label><input type="checkbox" id="gdj_enviar"> Enviar cada guia emitida para a pasta do ano do processo (ao lado da PD)</label></div>' +
     // 1) buscar
+"<div id=\"gdj_topo\">" +
     '<div class="gdj_sec"><span class="rot">1 · Buscar</span>' +
-    '<button class="gdj_btn" id="gdj_buscar" title="Lê todas as pastas de processo da pasta das Opções">🔎 Buscar PDs sem guia</button>' +
-    '<button class="gdj_btn sec" id="gdj_buscarAqui" title="Procura só na pasta que está aberta no SharePoint (e nas subpastas dela)">📂 Só na pasta aberta</button>' +
-    '<button class="gdj_btn sec" id="gdj_buscarTodas" title="Procura em todos os processos da secretaria da pasta aberta no SharePoint (RP PENSÃO, SEEDUC…), mesmo que você esteja dentro de um processo">🗂 Secretaria aberta</button>' +
-    '<span class="gdj_sep"></span>' +
-    '<button class="gdj_btn sec" id="gdj_identificar" disabled title="Lê as guias mães das linhas da tela para mostrar se cada uma é BB ou CAIXA">🏦 Identificar bancos</button>' +
-    '<button class="gdj_btn sec" id="gdj_subirBtn" title="Escolha os PDFs que você baixou do banco: cada um vai para a pasta certa, com o nome certo">📥 Subir guias baixadas</button>' +
-    '<button class="gdj_btn sec" id="gdj_hist" title="Guias emitidas no banco e guias que subiram para o SharePoint">🕘 Histórico</button>' +
-    '<button class="gdj_btn sec" id="gdj_conferir" title="Abre cada guia do ano nas pastas da última busca e confere se o processo, o nome e o valor escritos nela batem com a PD">✅ Conferir guias</button></div>' +
+    '<button class="gdj_btn pq" id="gdj_buscar" title="Lê todas as pastas de processo da pasta das Opções">🔎 Buscar PDs sem guia</button>' +
+    '<button class="gdj_btn sec pq" id="gdj_buscarAqui" title="Procura só na pasta que está aberta no SharePoint (e nas subpastas dela)">📂 Só na pasta aberta</button>' +
+    '<button class="gdj_btn sec pq" id="gdj_buscarTodas" title="Procura em todos os processos da secretaria da pasta aberta no SharePoint (RP PENSÃO, SEEDUC…), mesmo que você esteja dentro de um processo">🗂 Secretaria aberta</button>' +
+    '<span class="gdj_sep"></span><span class="grp">Ferramentas</span>' +
+    '<button class="gdj_btn sec pq" id="gdj_identificar" disabled title="Lê as guias mães das linhas da tela para mostrar se cada uma é BB ou CAIXA">🏦 Identificar bancos</button>' +
+    '<button class="gdj_btn sec pq" id="gdj_subirBtn" title="Escolha os PDFs que você baixou do banco: cada um vai para a pasta certa, com o nome certo">📥 Subir guias baixadas</button>' +
+    '<button class="gdj_btn sec pq" id="gdj_hist" title="Guias emitidas no banco e guias que subiram para o SharePoint">🕘 Histórico</button>' +
+    '<button class="gdj_btn sec pq" id="gdj_conferir" title="Abre cada guia do ano nas pastas da última busca e confere se o processo, o nome e o valor escritos nela batem com a PD">✅ Conferir guias</button></div>' +
     // 2) filtrar
     '<div class="gdj_sec"><span class="rot">2 · Filtrar</span>' +
     '<span id="gdj_fsecW" style="display:none">Secretaria <select id="gdj_fsec"></select></span>' +
@@ -397,7 +413,7 @@
     '<input type="text" id="gdj_filtro" placeholder="Nome ou processo" style="width:190px"></div>' +
     // 3) resumo + marcar
     '<div class="gdj_sec"><span class="rot">3 · Marcar</span><label title="Marca/desmarca as linhas visíveis que podem ser emitidas"><input type="checkbox" id="gdj_todos"> todas as da tela</label>' +
-    '<span class="gdj_sep"></span><div id="gdj_resumo"></div></div>' +
+    '<span class="gdj_sep"></span><div id="gdj_resumo"></div></div></div>' +
     '<div id="gdj_body"><div id="gdj_upBox" class="gdj_caixa" style="display:none"><h4><span>📥 Subir guias baixadas</span><button class="gdj_btn sec" id="gdj_upFechar">Fechar</button></h4>' +
     '<div id="gdj_drop">Clique aqui para escolher os PDFs das guias que você baixou do banco<br>ou arraste os arquivos para cá</div><div id="gdj_upArea"></div></div>' +
     '<div id="gdj_envBox"></div>' +
@@ -418,6 +434,20 @@
   };
   $('gdj_btnCfg').onclick = function () { var e = $('gdj_cfg'); e.style.display = e.style.display === 'block' ? 'none' : 'block'; };
   $('gdj_fechar').onclick = function () { ov.style.display = 'none'; };
+  // tamanho da janela: normal / tela inteira / minimizada (guarda a escolha de tela inteira)
+  function tamanho(modo) {
+    ov.classList.toggle('min', modo === 'min');
+    ov.classList.toggle('max', modo === 'max');
+    $('gdj_min').textContent = modo === 'min' ? '▴' : '—';
+    $('gdj_min').title = modo === 'min' ? 'Restaurar' : 'Minimizar (vira uma barrinha no canto; dá para usar o SharePoint)';
+    $('gdj_max').textContent = modo === 'max' ? '❐' : '▢';
+    if (modo !== 'min') gravarLS('gdj_tam', modo);
+  }
+  var tamAntes = lerLS('gdj_tam', 'normal') || 'normal';
+  tamanho(tamAntes);
+  $('gdj_min').onclick = function () { if (ov.classList.contains('min')) tamanho(lerLS('gdj_tam', 'normal') || 'normal'); else tamanho('min'); };
+  $('gdj_max').onclick = function () { tamanho(ov.classList.contains('max') ? 'normal' : 'max'); };
+  $('gdj_head').ondblclick = function (ev) { if (ev.target.tagName === 'BUTTON') return; if (ov.classList.contains('min')) tamanho(lerLS('gdj_tam', 'normal') || 'normal'); else $('gdj_max').onclick(); };
   $('gdj_buscar').onclick = function () { buscar(); };
   $('gdj_buscarTodas').onclick = function () {
     var s = secretariaAberta();
@@ -452,7 +482,7 @@
   ['dragover', 'dragenter'].forEach(function (ev) { $('gdj_drop').addEventListener(ev, function (e) { e.preventDefault(); this.classList.add('over'); }); });
   $('gdj_drop').addEventListener('dragleave', function () { this.classList.remove('over'); });
   $('gdj_drop').addEventListener('drop', function (e) { e.preventDefault(); this.classList.remove('over'); receberArquivos(e.dataTransfer.files); });
-  window.__gdjSP = { abrir: function () { ov.style.display = 'flex'; }, lerMae: lerMae }; // lerMae: para conferir uma guia mae pelo console
+  window.__gdjSP = { abrir: function () { ov.style.display = 'flex'; if (ov.classList.contains('min')) tamanho(lerLS('gdj_tam', 'normal') || 'normal'); }, lerMae: lerMae }; // lerMae: para conferir uma guia mae pelo console
 
   function info(t) { $('gdj_info').textContent = t; }
 
