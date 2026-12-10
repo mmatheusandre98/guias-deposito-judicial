@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.4.0';
+  var VERSAO = '3.5.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -958,7 +958,8 @@
       h += '<p style="margin:0 0 6px"><label><input type="checkbox" id="gdj_confTodas"> marcar todas da tela</label> ' +
         '<button class="gdj_btn sec" id="gdj_confErros">Marcar só as com erro (⛔)</button> ' +
         '<button class="gdj_btn sec" id="gdj_confCopiar" disabled>📋 Copiar links das marcadas</button> ' +
-        '<button class="gdj_btn sec" id="gdj_confReemitir" disabled title="Para cada guia marcada (de outra pessoa ou com valor errado): emite a guia certa da PD desta pasta; quando a nova subir, a errada sai da pasta">🔁 Reemitir as marcadas</button></p>';
+        '<button class="gdj_btn sec" id="gdj_confReemitir" disabled title="Para cada guia marcada (de outra pessoa ou com valor errado): emite a guia certa da PD desta pasta; quando a nova subir, a errada sai da pasta">🔁 Reemitir as marcadas</button> ' +
+        '<button class="gdj_btn sec" id="gdj_confExcluir" disabled title="Manda para a Lixeira do SharePoint as guias marcadas que são de outra pessoa/processo">🗑 Excluir as marcadas</button></p>';
       h += '<table id="gdj_up"><tr><th></th><th>Arquivo na pasta</th><th>Problema</th><th>O que está escrito na guia</th><th>De quem é</th></tr>';
       probs.forEach(function (x, i) {
         x.linhaConf = i;
@@ -1002,6 +1003,9 @@
       var n = caixas().filter(function (c) { return c.checked; }).length;
       $('gdj_confCopiar').disabled = !n;
       $('gdj_confCopiar').textContent = '📋 Copiar links das marcadas' + (n ? ' (' + n + ')' : '');
+      var ne = marcadasExcluir().length;
+      $('gdj_confExcluir').disabled = !ne;
+      $('gdj_confExcluir').textContent = '🗑 Excluir as marcadas' + (ne ? ' (' + ne + ')' : '');
       var nr = marcadasReemitir().length;
       $('gdj_confReemitir').disabled = !nr;
       $('gdj_confReemitir').textContent = '🔁 Reemitir as marcadas' + (nr ? ' (' + nr + ')' : '');
@@ -1010,6 +1014,30 @@
       return caixas().filter(function (c) { return c.checked; }).map(function (c) { return probs[+c.dataset.i]; })
         .filter(function (x) { return (x.tipo === 'outra' || x.tipo === 'valor') && pdDaGuia(x); });
     }
+    function marcadasExcluir() {
+      return caixas().filter(function (c) { return c.checked; }).map(function (c) { return probs[+c.dataset.i]; })
+        .filter(function (x) { return x.tipo === 'outra' && !x.excluida; });
+    }
+    $('gdj_confExcluir').onclick = async function () {
+      var lista = marcadasExcluir(); if (!lista.length) return;
+      var nomes = lista.map(function (x) {
+        return '• ' + x.f.Name.slice(-90) + (x.copiaDe ? '\n    (cópia: a certa continua na pasta de ' + pessoaDe(x.copiaDe.f.Name) + ')' :
+          x.destino ? '\n    ⚠ esta guia é de ' + pessoaDe(x.destino.f.Name) + ' ' + x.destino.k.mm + '/' + x.destino.k.aaaa + ' – se excluir, a pasta dela fica sem esta guia (para mover, use ↪ Corrigir)' : '');
+      });
+      if (!confirm('Excluir ' + lista.length + ' guia(s) de outra pessoa/processo?\n\n' + nomes.join('\n') +
+        '\n\nElas vão para a Lixeira do SharePoint (dá para restaurar por lá). A PD desta pasta volta a aparecer como pendente na próxima busca.')) return;
+      var bt = this, ok = 0; bt.disabled = true;
+      for (var i = 0; i < lista.length; i++) {
+        var x = lista[i], tr = $('gdj_envBox').querySelector('tr[data-c="' + x.linhaConf + '"]');
+        try {
+          await lixeira(x.f.UniqueId); x.excluida = true; ok++;
+          if (tr) { tr.style.opacity = '.5'; tr.querySelector('td.dest').innerHTML += '<br><span class="gdj_ok">🗑 excluída (Lixeira)</span>'; tr.querySelector('input.confSel').checked = false; }
+        } catch (e) { if (tr) tr.querySelector('td.dest').innerHTML += '<br><span class="gdj_er">não excluí: ' + esc(e.message) + '</span>'; }
+        info('Excluindo: ' + (i + 1) + ' de ' + lista.length + '…');
+      }
+      atualiza();
+      info(ok + ' de ' + lista.length + ' guia(s) excluída(s) (estão na Lixeira do SharePoint). Faça a busca de novo para ver as PDs que ficaram pendentes.');
+    };
     $('gdj_confReemitir').onclick = function () {
       var lista = marcadasReemitir(); if (!lista.length) return;
       var nomes = lista.map(function (x) { return '• ' + pessoaDe(x.f.Name) + (x.k ? ' ' + x.k.mm + '/' + x.k.aaaa : '') + (x.copiaDe ? ' (cópia: vai para a Lixeira)' : x.tipo === 'outra' && x.destino ? ' (a errada é de ' + pessoaDe(x.destino.f.Name) + ': vai para a pasta dela, se estiver livre)' : ' (a errada vai para a Lixeira)'); });
