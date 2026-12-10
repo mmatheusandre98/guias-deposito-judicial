@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.7.1';
+  var VERSAO = '2.8.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -242,7 +242,8 @@
     '.gdj_sec .rot{font-size:11px;font-weight:700;color:#6b7a8c;text-transform:uppercase;letter-spacing:.04em;min-width:62px}' +
     '.gdj_sec select,.gdj_sec input[type=text]{padding:5px 6px;border:1px solid #c5ced9;border-radius:4px;background:#fff}' +
     '.gdj_sep{width:1px;align-self:stretch;background:#e3e8ef;margin:0 4px}' +
-    '#gdj_resumo{display:flex;gap:6px;flex-wrap:wrap;flex:1}.gdj_chip{padding:3px 9px;border-radius:12px;background:#f0f3f7;color:#3d4a5c;font-size:12px;white-space:nowrap}' +
+    '#gdj_resumo{display:flex;gap:6px;flex-wrap:wrap;flex:1}.gdj_chip{padding:3px 9px;border-radius:12px;background:#f0f3f7;color:#3d4a5c;font-size:12px;white-space:nowrap;border:1px solid transparent}' +
+    '#gdj_resumo .gdj_chip{cursor:pointer}#gdj_resumo .gdj_chip:hover{border-color:#0b5cad}#gdj_resumo .gdj_chip.ativo{border-color:#0b5cad;box-shadow:0 0 0 2px #0b5cad inset;font-weight:700}' +
     '.gdj_chip b{font-weight:700}.gdj_chip.ok{background:#e6f4e6;color:#0e5c0e}.gdj_chip.an{background:#fff4d6;color:#7a5c00}.gdj_chip.er{background:#fde7e9;color:#8e1f27}.gdj_chip.bb{background:#fff7cc;color:#5c4a00}.gdj_chip.cx{background:#e3f0fb;color:#00477f}' +
     '#gdj_body{flex:1;overflow:auto;padding:0 16px 10px}' +
     '#gdj_tab{width:100%;border-collapse:collapse}#gdj_tab th{position:sticky;top:0;background:#f4f7fb;text-align:left;padding:7px 6px;border-bottom:1px solid #d9e3ef;z-index:1;font-size:12px;color:#3d4a5c}' +
@@ -279,7 +280,7 @@
     '<span id="gdj_fsecW" style="display:none">Secretaria <select id="gdj_fsec"></select></span>' +
     'Competência <select id="gdj_comp"><option value="">—</option></select>' +
     'Banco <select id="gdj_fbanco"><option value="">Todos</option><option value="BB">BB</option><option value="CAIXA">CAIXA</option><option value="?">Não identificado</option></select>' +
-    'Mostrar <select id="gdj_fsit"><option value="abertas">Pendentes e em andamento</option><option value="">Todas</option><option value="feita">Só concluídas</option><option value="erro">Só com problema</option></select>' +
+    'Mostrar <select id="gdj_fsit"><option value="abertas">Pendentes e em andamento</option><option value="">Todas</option><option value="pendente">Só pendentes</option><option value="andamento">Só em andamento</option><option value="feita">Só concluídas</option><option value="erro">Só com problema</option></select>' +
     '<input type="text" id="gdj_filtro" placeholder="Nome ou processo" style="width:190px"></div>' +
     // 3) resumo + marcar
     '<div class="gdj_sec"><span class="rot">3 · Marcar</span><label title="Marca/desmarca as linhas visíveis que podem ser emitidas"><input type="checkbox" id="gdj_todos"> todas as da tela</label>' +
@@ -318,7 +319,7 @@
   $('gdj_todos').onchange = function () { var v = this.checked; visiveis().forEach(function (l) { if (l.podeEmitir() && grupo(l) !== 'feita') l.sel = v; }); desenhar(); };
   $('gdj_emitir').onclick = emitir;
   $('gdj_copiar').onclick = copiarLista;
-  $('gdj_identificar').onclick = identificarBancos;
+  $('gdj_identificar').onclick = function () { identificarBancos(false); };
   $('gdj_abrirCX').onclick = function () {
     var w = window.open(CX_INICIO, 'gdj_cx');
     if (!w) alert('O navegador bloqueou a aba da CAIXA. Permita pop-ups do SharePoint e clique de novo.');
@@ -404,7 +405,11 @@
       $('gdj_lista').innerHTML = '<p class="gdj_er" style="padding:20px 0">Erro na busca: ' + esc(e.message) + (/404/.test(e.message) && pasta ? ' (não achei a pasta aberta: ' + esc(base) + ')' : '') + '</p>';
     }
     $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = $('gdj_buscarTodas').disabled = false;
+    // ja mostra quais sao BB e quais sao CAIXA (le as guias maes em segundo plano)
+    resumoBusca = $('gdj_info').textContent;
+    if (linhas.length) identificarBancos(true);
   }
+  var resumoBusca = '';
 
   function montarPendencias(c) {
     var procCaso = (RE_PROC.exec(c.nome) || [])[0] || '';
@@ -466,17 +471,32 @@
       return true;
     });
   }
+  // resumo clicavel: cada etiqueta filtra a tabela (clicar de novo tira o filtro)
   function desenharResumo() {
     var base = linhas.filter(filtroBase), c = { pendente: 0, andamento: 0, feita: 0, erro: 0, BB: 0, CAIXA: 0, nid: 0 };
     base.forEach(function (l) { c[grupo(l)]++; var b = bancoDe(l); if (b) c[b]++; else if (l.maeId) c.nid++; });
+    var fs = $('gdj_fsit').value, fb = $('gdj_fbanco').value;
+    function chip(cls, f, v, txt, tit) {
+      var ativo = f === 'tudo' ? (fs === '' && !fb) : f === 'sit' ? fs === v : fb === v;
+      return '<span class="gdj_chip ' + cls + (ativo ? ' ativo' : '') + '" data-f="' + f + '" data-v="' + v + '" title="' + (tit || 'Clique para mostrar só estas') + '">' + txt + '</span>';
+    }
     $('gdj_resumo').innerHTML = !linhas.length ? '' :
-      '<span class="gdj_chip"><b>' + base.length + '</b> PDs</span>' +
-      '<span class="gdj_chip">' + c.pendente + ' pendentes</span>' +
-      (c.andamento ? '<span class="gdj_chip an">' + c.andamento + ' em andamento</span>' : '') +
-      (c.feita ? '<span class="gdj_chip ok">' + c.feita + ' concluídas</span>' : '') +
-      (c.erro ? '<span class="gdj_chip er">' + c.erro + ' com problema</span>' : '') +
-      '<span class="gdj_chip bb">BB ' + c.BB + '</span><span class="gdj_chip cx">CAIXA ' + c.CAIXA + '</span>' +
-      (c.nid ? '<span class="gdj_chip" title="Clique em 🏦 Identificar bancos">' + c.nid + ' sem banco identificado</span>' : '');
+      chip('', 'tudo', '', '<b>' + base.length + '</b> PDs', 'Mostrar todas') +
+      chip('', 'sit', 'pendente', c.pendente + ' pendentes') +
+      (c.andamento ? chip('an', 'sit', 'andamento', c.andamento + ' em andamento') : '') +
+      (c.feita ? chip('ok', 'sit', 'feita', c.feita + ' concluídas') : '') +
+      (c.erro ? chip('er', 'sit', 'erro', c.erro + ' com problema') : '') +
+      chip('bb', 'banco', 'BB', 'BB ' + c.BB) + chip('cx', 'banco', 'CAIXA', 'CAIXA ' + c.CAIXA) +
+      (c.nid ? chip('', 'banco', '?', c.nid + (identificando ? ' identificando banco…' : ' sem banco identificado')) : '');
+    Array.prototype.forEach.call($('gdj_resumo').querySelectorAll('.gdj_chip'), function (el) {
+      el.onclick = function () {
+        var f = el.dataset.f, v = el.dataset.v;
+        if (f === 'tudo') { $('gdj_fsit').value = ''; $('gdj_fbanco').value = ''; }
+        else if (f === 'sit') $('gdj_fsit').value = $('gdj_fsit').value === v ? 'abertas' : v;
+        else $('gdj_fbanco').value = $('gdj_fbanco').value === v ? '' : v;
+        desenhar();
+      };
+    });
   }
   var TIPOS = { E: 'Estadual', T: 'Trabalhista', F: 'Federal' };
   function desenhar() {
@@ -543,14 +563,18 @@
     $('gdj_identificar').disabled = preparando || identificando || !linhas.some(function (l) { return l.maeId && !l.banco; });
   }
   // le as guias maes das linhas da tela para mostrar o banco antes de emitir
-  var identificando = false;
-  async function identificarBancos() {
-    var alvo = visiveis().filter(function (l) { return l.maeId && !l.banco; });
+  var identificando = false, rodadaBanco = 0;
+  // automatico = logo depois da busca, para todas as linhas (sem precisar clicar)
+  async function identificarBancos(automatico) {
+    if (identificando && automatico !== true) return;
+    var minha = ++rodadaBanco; // uma busca nova cancela a leitura anterior
+    var alvo = (automatico === true ? linhas : visiveis()).filter(function (l) { return l.maeId && !l.banco; });
     if (!alvo.length) return;
-    identificando = true; atualizaBotoes();
-    var n = 0, fila2 = alvo.slice();
+    identificando = true; atualizaBotoes(); desenharResumo();
+    var n = 0, fila2 = alvo.slice(), ultimo = Date.now();
     try {
       await emParalelo(fila2, 4, async function (l) {
+        if (minha !== rodadaBanco) return;
         try {
           var m = await lerMae(l.maeId);
           l.banco = m.caixa ? 'CAIXA' : 'BB';
@@ -558,12 +582,16 @@
           if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
           if (!m.caixa && !m.id) status(l, 'ID não encontrado na guia mãe – digite o ID (ou escolha o banco)', 'er');
         } catch (e) { status(l, 'Não consegui ler a guia mãe: ' + e.message, 'er'); }
-        info('Lendo guias mães: ' + (++n) + ' de ' + alvo.length);
+        info('Identificando o banco de cada guia mãe (BB ou CAIXA): ' + (++n) + ' de ' + alvo.length + '…');
+        // atualiza a tela aos poucos para os BB/CAIXA irem aparecendo
+        if (Date.now() - ultimo > 1500) { ultimo = Date.now(); desenhar(); }
       });
     } catch (e) {}
+    if (minha !== rodadaBanco) return;
     identificando = false;
     desenhar();
-    info('Bancos identificados. Use o filtro "Banco" para emitir só BB ou só CAIXA.');
+    var nb = linhas.filter(function (l) { return bancoDe(l) === 'BB'; }).length, nc = linhas.filter(function (l) { return bancoDe(l) === 'CAIXA'; }).length;
+    info((automatico === true && resumoBusca ? resumoBusca.replace(/\.$/, '') + ' · ' : '') + nb + ' BB e ' + nc + ' CAIXA. Clique nas etiquetas (BB, CAIXA, pendentes…) para filtrar.');
   }
 
   // ---------- emitir: prepara a lista e abre a aba do BB ----------
