@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.7.1';
+  var VERSAO = '3.8.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -117,7 +117,15 @@
       throw new Error('upload ' + r.status);
     }
     var j = await r.json().catch(function () { return {}; });
+    ultimoUpload = j;
     return j.ServerRelativeUrl || '';
+  }
+  var ultimoUpload = null;
+  // a pasta de destino e mesmo a da PD? (a PD tem que estar nela)
+  async function conferirPasta(l) {
+    var arqs = await arquivosDe(l.anoId);
+    if (!arqs.some(function (f) { return String(f.UniqueId).toLowerCase() === String(l.chave).toLowerCase(); }))
+      throw new Error('a pasta de destino não é a da PD de ' + l.titulo + ' (a PD não está nela) – nada foi enviado');
   }
   // links para abrir no SharePoint
   // links sem espaco nem parenteses (o Teams/Outlook cortam o link nesses caracteres)
@@ -136,6 +144,7 @@
       var cf = await conferirPdf(l, u8);
       if (cf.prob.length) throw new Error('a guia não bate com a PD (' + cf.prob.join('; ') + ') – nada foi enviado');
     }
+    await conferirPasta(l);
     if (l.substitui && !l.substitui.feito) {
       // a guia nova ja foi conferida (processo e valor certos): a errada sai e a certa entra no lugar.
       // Se a errada e de outra pessoa e a pasta dela ainda nao tem guia do mes, ela vai para la; senao, Lixeira.
@@ -152,13 +161,20 @@
       l.substitui.feito = true;
     }
     var arq;
-    try { arq = await subir(l.anoId, l.guia, u8); }
+    try { ultimoUpload = null; arq = await subir(l.anoId, l.guia, u8); }
     catch (e) { if (l.substitui) e.message += ' (a guia errada já foi para a Lixeira do SharePoint)'; throw e; }
     var pasta = arq ? arq.slice(0, arq.lastIndexOf('/')) : l.anoUrl;
+    // conferencia depois de subir: o arquivo ficou na pasta da PD e e igual ao que foi enviado
+    var posProb = '';
+    if (l.anoUrl && pasta && pasta.toLowerCase() !== l.anoUrl.toLowerCase()) posProb = 'o arquivo foi parar em outra pasta (' + pasta.split('/').slice(-2).join(' / ') + ')';
+    else if (ultimoUpload && ultimoUpload.UniqueId) {
+      try { var volta = await baixarArquivo(ultimoUpload.UniqueId); if (volta.length !== u8.length) posProb = 'o arquivo no SharePoint ficou diferente do enviado'; } catch (e) {}
+    }
     l.sel = false; l.gerada = true; l.arqUrl = arq || ''; l.pastaUrl = pasta;
     enviadas.push({ titulo: l.titulo, proc: l.proc, comp: l.comp.mm + '/' + l.comp.aaaa, valor: l.valor, nome: l.guia, pasta: pasta, arq: arq });
     registrar('subiu', l, { arq: arq || '', pasta: pasta, obs: l.substitui ? 'substituiu a guia errada' + (l.substitui.movidaPara ? ' (foi para a pasta de ' + l.substitui.movidaPara + ')' : ' (foi para a Lixeira)') : '' });
-    status(l, '✔ Guia salva no SharePoint' + (l.substitui ? ' (substituiu a errada' + (l.substitui.movidaPara ? ', que foi para a pasta de ' + l.substitui.movidaPara : ', que foi para a Lixeira') + ')' : ''), 'ok');
+    if (posProb) { status(l, '⚠ Guia enviada, mas a conferência depois do envio falhou: ' + posProb + ' – abra e confira', 'er'); atualizaEnviadas(); return; }
+    status(l, '✔ Guia salva e conferida na pasta da PD' + (l.substitui ? ' (substituiu a errada' + (l.substitui.movidaPara ? ', que foi para a pasta de ' + l.substitui.movidaPara : ', que foi para a Lixeira') + ')' : ''), 'ok');
     atualizaEnviadas();
   }
   function atualizaEnviadas() {
@@ -1376,18 +1392,28 @@
     var h = '<table id="gdj_up"><tr><th>Arquivo baixado</th><th>O que está escrito na guia</th><th>Vai para a PD</th><th></th></tr>';
     envios.forEach(function (e, i) {
       h += '<tr><td>' + esc(e.arq.name) + (e.ok ? '' : ' <span class="gdj_er">(não é PDF)</span>') + '</td><td>' + resumoGuia(e.g) + '</td><td><select data-i="' + i + '">' + ops + '</select>' +
-        (e.pela === 'ID' || e.pela === 'conteúdo' ? ' <span class="gdj_ok" title="Processo e valor escritos na guia batem com a PD">✔ confere</span>' : '') +
-        (e.aviso ? '<br><span class="' + (e.l ? 'gdj_an' : 'gdj_er') + '">' + esc(e.aviso) + '</span>' : '') + '</td><td class="upst" data-i="' + i + '"></td></tr>';
+        '<div class="dst" data-i="' + i + '">' + htmlDestino(e) + '</div>' +
+        (e.aviso ? '<span class="' + (e.l ? 'gdj_an' : 'gdj_er') + '">' + esc(e.aviso) + '</span>' : '') + '</td><td class="upst" data-i="' + i + '"></td></tr>';
     });
     h += '</table><label style="display:block;margin:0 0 8px"><input type="checkbox" id="gdj_copiaLocal" checked> Baixar também uma cópia de cada guia com o nome certo (… - Guia.pdf)</label><button class="gdj_btn" id="gdj_enviarUp">⬆ Enviar ' + envios.length + (envios.length === 1 ? ' guia' : ' guias') + ' ao SharePoint</button> <button class="gdj_btn sec" id="gdj_cancUp">Cancelar</button>';
     $('gdj_upArea').innerHTML = h;
     Array.prototype.forEach.call($('gdj_upArea').querySelectorAll('select[data-i]'), function (s) {
       var e = envios[+s.dataset.i];
       if (e.l) s.value = e.l.chave;
-      s.onchange = function () { e.l = porChave(this.value); e.pela = 'mão'; };
+      s.onchange = function () { e.l = porChave(this.value); e.pela = 'mão'; $('gdj_upArea').querySelector('.dst[data-i="' + s.dataset.i + '"]').innerHTML = htmlDestino(e); };
     });
     $('gdj_cancUp').onclick = function () { envios = []; $('gdj_upArea').innerHTML = ''; $('gdj_upBox').style.display = 'none'; };
     $('gdj_enviarUp').onclick = enviarTodos;
+  }
+  // mostra para qual pasta vai e o que confere (processo, valor, nome) entre a guia e a PD escolhida
+  function htmlDestino(e) {
+    if (!e.l) return '';
+    var l = e.l, g = e.g || {}, pr = g.legivel ? procBate(g, ctxDe(l)) : null, vl = g.legivel ? digitos(g.valor) === digitos(l.valor) : null, nm = g.legivel ? nomeBate(l.titulo, g.partes) : null;
+    function m(v, txt) { return v === true ? '<span class="gdj_ok">✔ ' + txt + '</span>' : v === false ? '<span class="gdj_er">✖ ' + txt + '</span>' : '<span style="color:#999">? ' + txt + '</span>'; }
+    var casoNome = l.caso ? l.caso.nome : '';
+    return '<small>' + m(pr, 'processo') + ' · ' + m(vl, 'valor') + ' · ' + (nm === true ? m(true, 'nome') : '<span style="color:#999" title="Guias do TJ trazem o nome do autor, não da pessoa">nome não aparece na guia</span>') +
+      '<br>📂 Vai para: <a href="' + esc(linkPasta(l.anoUrl)) + '" target="_blank">' + esc((casoNome.length > 70 ? '…' + casoNome.slice(-70) : casoNome) + ' / ' + l.comp.aaaa) + '</a>' +
+      '<br>📄 Nome: ' + esc(l.guia.length > 80 ? '…' + l.guia.slice(-80) : l.guia) + '</small><br>';
   }
   async function enviarTodos() {
     var vistos = {};
@@ -1407,6 +1433,14 @@
     }
     if (duvidas.length && !confirm('⚠ ATENÇÃO: ' + duvidas.length + ' guia(s) NÃO batem com a PD escolhida:\n\n' + duvidas.join('\n') +
       '\n\nOK = enviar mesmo assim    Cancelar = voltar e corrigir')) return;
+    // resumo final: cada guia e a pasta para onde vai
+    var resumo = envios.filter(function (y) { return y.l && y.ok; }).map(function (y) {
+      return '• ' + y.l.titulo + ' ' + y.l.comp.mm + '/' + y.l.comp.aaaa + ' – R$ ' + y.l.valor + (y.g && y.g.legivel ? ' (guia: proc. ' + y.g.procTxt + ')' : '') +
+        '\n   → pasta ' + (y.l.caso ? y.l.caso.nome.slice(0, 60) : '') + ' / ' + y.l.comp.aaaa;
+    });
+    if (!resumo.length) return;
+    if (!confirm('Confira os destinos antes de enviar (' + resumo.length + '):\n\n' + resumo.join('\n') +
+      '\n\nAntes de cada envio o painel confere de novo se a pasta é a da PD; depois de enviar, confere se o arquivo ficou lá.')) return;
     $('gdj_enviarUp').disabled = true;
     var copia = $('gdj_copiaLocal') && $('gdj_copiaLocal').checked;
     for (var j = 0; j < envios.length; j++) {

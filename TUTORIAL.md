@@ -21,7 +21,8 @@ A versão completa, com figuras, está na página do projeto (`index.html`, publ
 
 1. No painel, clique em **📥 Subir guias baixadas** e escolha (ou arraste) os PDFs baixados.
 2. O painel **lê cada guia** e liga à PD pelo **processo e valor escritos na guia** (e pelo ID da guia nova, quando o BB mostrou). O nome do arquivo não manda: se você salvou com o nome de outra pessoa, ele ignora o nome e manda para a PD certa. **✔ confere** = processo e valor batem. Guia que não bate com nenhuma PD fica sem destino (escolha à mão).
-3. Clique em **⬆ Enviar**. Se alguma guia escolhida à mão não bater com a PD, aparece um aviso antes de enviar.
+3. Em cada linha aparece o que confere (**✔ processo · ✔ valor · ✔ nome**), a **pasta para onde vai** (com link) e o nome do arquivo. Clique em **⬆ Enviar**: se alguma guia não bater com a PD, aparece um aviso; depois aparece o resumo de todos os destinos para você confirmar.
+   - Antes de cada envio, o painel confere de novo se a pasta é mesmo a da PD (a PD tem que estar nela). Depois de enviar, confere se o arquivo ficou nessa pasta e igual ao enviado. Só então a linha fica **✔ Guia salva e conferida na pasta da PD**.
 4. Cada guia vai para a pasta do ano da PD como `… - Guia.pdf` (ou `… - Guia (RP).pdf`).
 
 Para uma guia só, use o 📎 da linha (ele também confere e avisa se não bater).
