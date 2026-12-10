@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.6.0';
+  var VERSAO = '3.7.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -157,6 +157,7 @@
     var pasta = arq ? arq.slice(0, arq.lastIndexOf('/')) : l.anoUrl;
     l.sel = false; l.gerada = true; l.arqUrl = arq || ''; l.pastaUrl = pasta;
     enviadas.push({ titulo: l.titulo, proc: l.proc, comp: l.comp.mm + '/' + l.comp.aaaa, valor: l.valor, nome: l.guia, pasta: pasta, arq: arq });
+    registrar('subiu', l, { arq: arq || '', pasta: pasta, obs: l.substitui ? 'substituiu a guia errada' + (l.substitui.movidaPara ? ' (foi para a pasta de ' + l.substitui.movidaPara + ')' : ' (foi para a Lixeira)') : '' });
     status(l, '✔ Guia salva no SharePoint' + (l.substitui ? ' (substituiu a errada' + (l.substitui.movidaPara ? ', que foi para a pasta de ' + l.substitui.movidaPara : ', que foi para a Lixeira') + ')' : ''), 'ok');
     atualizaEnviadas();
   }
@@ -369,6 +370,7 @@
     '<span class="gdj_sep"></span>' +
     '<button class="gdj_btn sec" id="gdj_identificar" disabled title="Lê as guias mães das linhas da tela para mostrar se cada uma é BB ou CAIXA">🏦 Identificar bancos</button>' +
     '<button class="gdj_btn sec" id="gdj_subirBtn" title="Escolha os PDFs que você baixou do banco: cada um vai para a pasta certa, com o nome certo">📥 Subir guias baixadas</button>' +
+    '<button class="gdj_btn sec" id="gdj_hist" title="Guias emitidas no banco e guias que subiram para o SharePoint">🕘 Histórico</button>' +
     '<button class="gdj_btn sec" id="gdj_conferir" title="Abre cada guia do ano nas pastas da última busca e confere se o processo, o nome e o valor escritos nela batem com a PD">✅ Conferir guias</button></div>' +
     // 2) filtrar
     '<div class="gdj_sec"><span class="rot">2 · Filtrar</span>' +
@@ -428,6 +430,7 @@
   $('gdj_upFechar').onclick = function () { envios = []; $('gdj_upArea').innerHTML = ''; $('gdj_upBox').style.display = 'none'; };
   $('gdj_verEnv').onclick = function () { mostrarEnviadas(); };
   $('gdj_conferir').onclick = function () { conferirGuias(); };
+  $('gdj_hist').onclick = function () { mostrarHistorico(); };
   $('gdj_drop').onclick = function () { $('gdj_arq').click(); };
   $('gdj_arq').onchange = function () { receberArquivos(this.files); this.value = ''; };
   ['dragover', 'dragenter'].forEach(function (ev) { $('gdj_drop').addEventListener(ev, function (e) { e.preventDefault(); this.classList.add('over'); }); });
@@ -826,6 +829,7 @@
     }
     var l = d.k ? porChave(d.k) : null;
     if (d.gdj === 'status' && l) {
+      if (d.gerada && !l.histEmitida) { l.histEmitida = true; registrar('emitida', l, { idGuia: (Array.isArray(d.idsNovos) && d.idsNovos[0]) ? digitos(d.idsNovos[0]) : '', banco: ev.origin === CX_ORIGEM ? 'CAIXA' : 'BB' }); }
       if (d.gerada) l.gerada = true;
       if (Array.isArray(d.idsNovos)) l.idsNovos = d.idsNovos.map(digitos).filter(function (x) { return x.length >= 15 && x.length <= 20; }).slice(0, 6);
       if (l.arqUrl || l.subindo) return; // a guia ja esta indo/foi para o SharePoint: nao apaga o "✔"
@@ -841,6 +845,119 @@
         function (e) { l.subindo = false; status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – confira e use o 📎', 'er'); });
     }
   });
+
+  // ---------- historico ----------
+  // Fica guardado neste computador (neste navegador). "Subiram – todos os colegas" busca no proprio SharePoint.
+  var HIST_MAX = 3000;
+  function registrarObj(e) {
+    e.t = e.t || Date.now();
+    var h = lerLS('gdj_hist', []) || [];
+    h.push(e); if (h.length > HIST_MAX) h = h.slice(-HIST_MAX);
+    gravarLS('gdj_hist', h);
+  }
+  function registrar(tipo, l, extra) {
+    var e = { tipo: tipo, banco: bancoDe(l) || '', pessoa: l.titulo, comp: l.comp.mm + '/' + l.comp.aaaa, valor: l.valor, proc: l.proc, sec: l.sec || '', guia: l.guia, pasta: l.anoUrl || '' };
+    for (var k in extra || {}) if (extra[k] !== undefined && extra[k] !== '') e[k] = extra[k];
+    registrarObj(e);
+  }
+  var TIPOS_HIST = { emitida: '🏦 Emitida no banco', subiu: '📥 Subiu para o SharePoint', corrigida: '↪ Movida para a pasta certa', excluida: '🗑 Excluída (Lixeira)' };
+  function raizProcessos() {
+    var b = pastaAberta() || cfg().base, m = /^(.*\/Por Processo Judicial)/i.exec(b);
+    return m ? m[1] : SITE + '/Shared Documents';
+  }
+  async function subiramNoSharePoint(desde) {
+    var q = 'Guia filetype:pdf path:"' + location.origin + raizProcessos() + '"' + (desde ? ' LastModifiedTime>=' + desde.toISOString().slice(0, 10) : '');
+    var out = [];
+    for (var s = 0; s < 1000; s += 200) {
+      var j = await api("search/query?querytext=" + encodeURIComponent("'" + q.replace(/'/g, "''") + "'") + "&rowlimit=200&startrow=" + s + "&trimduplicates=false&selectproperties='Path,Author,Created,LastModifiedTime'&sortlist='Created:descending'");
+      var rows = ((((j.PrimaryQueryResult || {}).RelevantResults || {}).Table || {}).Rows || []);
+      rows.forEach(function (r) {
+        var o = {}; (r.Cells || []).forEach(function (c) { o[c.Key] = c.Value; });
+        var url; try { url = decodeURIComponent(o.Path).replace(location.origin, ''); } catch (e) { return; }
+        var nome = url.split('/').pop();
+        if (!ehGuia(nome) || /comprovante/i.test(nome) || !/\/\d{4}\/[^\/]+$/.test(url)) return;
+        var k = competencia(nome), quando = new Date(o.Created || o.LastModifiedTime);
+        if (desde && quando < desde) return;
+        out.push({ t: quando.getTime(), tipo: 'subiu', pessoa: pessoaDe(nome), comp: k ? k.mm + '/' + k.aaaa : '', valor: k ? k.valor : '', quem: o.Author || '', arq: url, pasta: url.slice(0, url.lastIndexOf('/')), sec: secDe(url) });
+      });
+      if (rows.length < 200) break;
+    }
+    return out;
+  }
+  async function mostrarHistorico() {
+    var h = '<h4><span>🕘 Histórico</span><button class="gdj_btn sec" id="gdj_fecHist">Fechar</button></h4>' +
+      '<p style="margin:0 0 6px">Mostrar <select id="gdj_hVer">' +
+      '<option value="emitida">Guias emitidas no banco</option>' +
+      '<option value="subiu">Guias que subiram para o SharePoint (por mim, neste computador)</option>' +
+      '<option value="sp">Guias que subiram para o SharePoint – todos os colegas</option>' +
+      '<option value="corr">Correções e exclusões</option>' +
+      '<option value="">Tudo (neste computador)</option></select> ' +
+      'Período <select id="gdj_hPer"><option value="0">Hoje</option><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="">Tudo</option></select> ' +
+      '<input type="text" id="gdj_hTxt" placeholder="Nome ou mês (ex.: 10/2026)" style="width:180px"> ' +
+      '<button class="gdj_btn sec" id="gdj_hCopiar">📋 Copiar a lista</button></p>' +
+      '<div id="gdj_hArea"></div><p style="margin:4px 0 0;color:#777"><small>"Emitidas" e "por mim" ficam guardados neste computador/navegador (a partir da versão 3.7.0). "Todos os colegas" busca no SharePoint (arquivo recém-enviado pode levar alguns minutos para aparecer na busca).</small></p>';
+    $('gdj_envBox').innerHTML = '<div class="gdj_caixa">' + h + '</div>';
+    $('gdj_body').scrollTop = 0;
+    $('gdj_fecHist').onclick = function () { $('gdj_envBox').innerHTML = ''; };
+    var lista = [], cacheSP = {};
+    async function carregar() {
+      var ver = $('gdj_hVer').value, per = $('gdj_hPer').value, desde = null;
+      if (per !== '') { desde = new Date(); desde.setHours(0, 0, 0, 0); desde.setDate(desde.getDate() - (+per)); }
+      if (ver === 'sp') {
+        $('gdj_hArea').innerHTML = '<p>Buscando no SharePoint…</p>';
+        try { lista = cacheSP[per] || (cacheSP[per] = await subiramNoSharePoint(desde)); }
+        catch (e) { $('gdj_hArea').innerHTML = '<p class="gdj_er">Erro na busca: ' + esc(e.message) + '</p>'; return; }
+      } else {
+        lista = (lerLS('gdj_hist', []) || []).filter(function (e) {
+          if (desde && e.t < desde.getTime()) return false;
+          return !ver || (ver === 'corr' ? e.tipo === 'corrigida' || e.tipo === 'excluida' : e.tipo === ver);
+        });
+      }
+      desenharHist();
+    }
+    function filtrada() {
+      var f = semAcento($('gdj_hTxt').value.trim());
+      return lista.filter(function (e) { return !f || semAcento(e.pessoa + ' ' + e.comp + ' ' + (e.proc || '') + ' ' + (e.quem || '') + ' ' + (e.sec || '')).indexOf(f) >= 0; })
+        .sort(function (a, b) { return b.t - a.t; });
+    }
+    function quando(t) { var d = new Date(t); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+    function desenharHist() {
+      var v = filtrada(), ver = $('gdj_hVer').value;
+      if (!v.length) { $('gdj_hArea').innerHTML = '<p style="color:#666">Nada neste período.</p>'; return; }
+      var hh = '<p style="margin:0 0 4px"><b>' + v.length + '</b> registro(s)</p><table id="gdj_up"><tr><th>Quando</th>' + (ver ? '' : '<th>O quê</th>') + '<th>Pessoa</th><th>Comp.</th><th>Valor</th>' +
+        (ver === 'sp' ? '<th>Quem subiu</th>' : '<th>Banco</th>') + '<th>Links</th><th>Obs.</th></tr>';
+      v.slice(0, 1000).forEach(function (e) {
+        hh += '<tr><td style="white-space:nowrap">' + quando(e.t) + '</td>' + (ver ? '' : '<td>' + esc(TIPOS_HIST[e.tipo] || e.tipo) + '</td>') +
+          '<td><b>' + esc(e.pessoa) + '</b>' + (e.sec ? '<br><small style="color:#777">' + esc(e.sec) + '</small>' : '') + '</td><td>' + esc(e.comp) + '</td><td style="white-space:nowrap">R$ ' + esc(e.valor) + '</td>' +
+          '<td>' + esc(ver === 'sp' ? e.quem : (e.banco || '')) + '</td>' +
+          '<td style="white-space:nowrap">' + (e.arq ? '<a href="' + esc(linkArquivo(e.arq)) + '" target="_blank">📄 guia</a> ' : '') + (e.pasta ? '<a href="' + esc(linkPasta(e.pasta)) + '" target="_blank">📂 pasta</a>' : '') + '</td>' +
+          '<td><small>' + esc((e.idGuia ? 'ID ' + e.idGuia + ' ' : '') + (e.obs || '')) + '</small></td></tr>';
+      });
+      $('gdj_hArea').innerHTML = hh + '</table>';
+    }
+    $('gdj_hVer').onchange = $('gdj_hPer').onchange = carregar;
+    $('gdj_hTxt').oninput = desenharHist;
+    $('gdj_hCopiar').onclick = function () {
+      var v = filtrada(), bt = this; if (!v.length) return;
+      var tit = 'Histórico – ' + $('gdj_hVer').selectedOptions[0].textContent + ' – ' + $('gdj_hPer').selectedOptions[0].textContent + ' – ' + v.length + ' registro(s)';
+      var txt = [tit, ''], html = ['<p><b>' + esc(tit) + '</b></p>'];
+      v.forEach(function (e, i) {
+        var cab = (i + 1) + '. ' + e.pessoa + ' – ' + e.comp + ' – R$ ' + e.valor;
+        var det = quando(e.t) + ' · ' + (TIPOS_HIST[e.tipo] || e.tipo) + (e.quem ? ' · por ' + e.quem : '') + (e.banco ? ' · ' + e.banco : '') + (e.obs ? ' · ' + e.obs : '');
+        var lg = e.arq ? linkArquivo(e.arq) : '', lp = e.pasta ? linkPasta(e.pasta) : '';
+        txt.push(cab, det); if (lg) txt.push('Abrir guia: ' + lg); if (lp) txt.push('Abrir pasta: ' + lp); txt.push('');
+        html.push('<p><b>' + esc(cab) + '</b><br>' + esc(det) + '<br>' + (lg ? '<a href="' + esc(lg) + '">📄 Abrir guia</a> &nbsp;·&nbsp; ' : '') + (lp ? '<a href="' + esc(lp) + '">📂 Abrir pasta</a>' : '') + '</p>');
+      });
+      var plano = txt.join('\n').trim(), rico = html.join('');
+      function ok() { bt.textContent = '✔ Copiado'; setTimeout(function () { bt.textContent = '📋 Copiar a lista'; }, 2500); }
+      try {
+        if (window.ClipboardItem) navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([rico], { type: 'text/html' }), 'text/plain': new Blob([plano], { type: 'text/plain' }) })]).then(ok, function () { navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); }); });
+        else navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); });
+      } catch (e) { prompt('Copie:', plano); }
+    };
+    carregar();
+  }
+
 
   // ---------- conferir guias ja salvas nas pastas ----------
   var conferindo = false;
@@ -1035,6 +1152,7 @@
         var x = lista[i], tr = $('gdj_envBox').querySelector('tr[data-c="' + x.linhaConf + '"]');
         try {
           await lixeira(x.f.UniqueId); x.excluida = true; ok++;
+          registrarObj({ tipo: 'excluida', pessoa: pessoaDe(x.f.Name), comp: x.k ? x.k.mm + '/' + x.k.aaaa : '', valor: x.k ? x.k.valor : '', pasta: x.a.ServerRelativeUrl, sec: secDe(x.a.ServerRelativeUrl), obs: NOMES_PROB[x.tipo][1].replace(/^[⛔⚠]+ ?/, '') + (x.g && x.g.legivel ? ' – na guia: processo ' + x.g.procTxt + ', R$ ' + x.g.valor : '') });
           if (tr) { tr.style.opacity = '.5'; tr.querySelector('td.dest').innerHTML += '<br><span class="gdj_ok">🗑 excluída (Lixeira)</span>'; tr.querySelector('input.confSel').checked = false; }
         } catch (e) { if (tr) tr.querySelector('td.dest').innerHTML += '<br><span class="gdj_er">não excluí: ' + esc(e.message) + '</span>'; }
         info('Excluindo: ' + (i + 1) + ' de ' + lista.length + '…');
@@ -1156,6 +1274,7 @@
           if (x.copiaDe) {
             await lixeira(x.f.UniqueId);
             x.movida = true; feitas++; progresso = true; faltam.splice(i, 1); i--;
+            registrarObj({ tipo: 'excluida', pessoa: pessoaDe(x.f.Name), comp: x.k ? x.k.mm + '/' + x.k.aaaa : '', valor: x.k ? x.k.valor : '', pasta: x.a.ServerRelativeUrl, sec: secDe(x.a.ServerRelativeUrl), obs: 'cópia de guia que já estava certa na pasta de ' + pessoaDe(x.copiaDe.f.Name) });
             continue;
           }
           var arqs = await arquivosDe(d.a.UniqueId);
@@ -1165,6 +1284,7 @@
           await lixeira(x.f.UniqueId);
           x.movida = true; feitas++; progresso = true;
           faltam.splice(i, 1); i--;
+          registrarObj({ tipo: 'corrigida', pessoa: pessoaDe(d.f.Name), comp: d.k.mm + '/' + d.k.aaaa, valor: d.k.valor, arq: arqUrl(d.a, nomeGuia(d.f.Name)), pasta: d.a.ServerRelativeUrl, sec: secDe(d.a.ServerRelativeUrl), obs: 'estava na pasta de ' + pessoaDe(x.f.Name) });
           info('Guias postas no lugar certo: ' + feitas + ' de ' + lista.length + '…');
         } catch (e) { x.erroMov = e.message; }
       }

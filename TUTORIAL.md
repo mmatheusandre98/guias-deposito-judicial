@@ -26,6 +26,16 @@ A versão completa, com figuras, está na página do projeto (`index.html`, publ
 
 Para uma guia só, use o 📎 da linha (ele também confere e avisa se não bater).
 
+### 🕘 Histórico
+
+Botão **🕘 Histórico** (linha 1). Escolha em **Mostrar**:
+- **Guias emitidas no banco** – cada guia criada no BB/CAIXA (com o ID da guia nova, quando o BB mostra);
+- **Guias que subiram para o SharePoint (por mim)** – com link da guia e da pasta, e se substituiu uma errada;
+- **Guias que subiram – todos os colegas** – busca no SharePoint, com quem subiu;
+- **Correções e exclusões** – guias movidas para a pasta certa ou mandadas para a Lixeira.
+
+Filtre por período (hoje, 7 dias, 30 dias, tudo) e por nome/mês, e use **📋 Copiar a lista** para mandar a alguém. "Emitidas" e "por mim" ficam guardados no computador/navegador de quem usou (a partir da v3.7.0).
+
 ### ✅ Conferir guias
 
 Depois de uma busca, clique em **✅ Conferir guias** (linha 1). O painel abre cada guia do ano nas pastas da busca e confere o **processo**, o **nome** e o **valor** escritos nela. Mostra:
