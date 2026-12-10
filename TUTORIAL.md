@@ -31,7 +31,8 @@ Para uma guia só, use o 📎 da linha (ele também confere e avisa se não bate
 Depois de uma busca, clique em **✅ Conferir guias** (linha 1). O painel abre cada guia do ano nas pastas da busca e confere o **processo**, o **nome** e o **valor** escritos nela. Mostra:
 
 - **⛔ Guia de outra pessoa/processo** – e de quem ela é (pasta certa). O botão **↪ Pôr as guias trocadas nas pastas certas** move cada uma para a PD dona dela, com o nome certo; o arquivo errado vai para a Lixeira do SharePoint (dá para restaurar).
-- **⛔ Valor da guia diferente do da PD** – guia emitida com valor errado: não pague, emita de novo.
+- **⛔ Valor da guia diferente do da PD** – guia emitida com valor errado: não pague.
+- **🔁 Reemitir do jeito certo as guias erradas** – põe as PDs dessas guias na lista, já marcadas (🔁 Reemissão). Emita pelo **▶ Emitir BB / ▶ Emitir CAIXA** como sempre e suba pelo 📥. Quando a guia nova subir (conferida), a errada vai para a Lixeira e a certa fica no lugar, com o mesmo nome.
 - **⛔ Mesma guia em mais de uma pasta** e **⚠ Processo diferente (mesmo nome)** – para olhar.
 
 ## 4. Se algo der errado
