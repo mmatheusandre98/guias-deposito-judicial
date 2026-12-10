@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.2.0';
+  var VERSAO = '3.2.1';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -120,12 +120,14 @@
     return j.ServerRelativeUrl || '';
   }
   // links para abrir no SharePoint
+  // links sem espaco nem parenteses (o Teams/Outlook cortam o link nesses caracteres)
+  function encLink(s) { return encodeURIComponent(s).replace(/[()'!*]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); }); }
   function linkPasta(p) {
     if (!p) return '';
-    var lib = p.split('/').slice(0, 4).join('/');
-    return location.origin + lib + '/Forms/AllItems.aspx?id=' + encodeURIComponent(p);
+    var lib = p.split('/').slice(0, 4).map(encLink).join('/');
+    return location.origin + lib + '/Forms/AllItems.aspx?id=' + encLink(p);
   }
-  function linkArquivo(p) { return p ? location.origin + p.split('/').map(encodeURIComponent).join('/') + '?web=1' : ''; }
+  function linkArquivo(p) { return p ? location.origin + p.split('/').map(encLink).join('/') + '?web=1' : ''; }
   // envia a guia para a pasta do ano da PD e guarda o registro com os links
   var enviadas = [];
   // opts.forcar: a pessoa ja viu a diferenca e confirmou
@@ -983,17 +985,41 @@
     };
     $('gdj_confCopiar').onclick = function () {
       var bt = this;
-      var txt = caixas().filter(function (c) { return c.checked; }).map(function (c) {
-        var x = probs[+c.dataset.i], g = x.g || {};
-        var linhasTxt = [x.f.Name, 'Problema: ' + NOMES_PROB[x.tipo][1].replace(/^[⛔⚠]+ ?/, '') +
-          (g.legivel ? ' (na guia: processo ' + g.procTxt + ', R$ ' + g.valor + (g.id ? ', ID ' + g.id : '') + ')' : '')];
-        if (x.copiaDe) linhasTxt.push('É cópia: a guia certa está na pasta de ' + pessoaDe(x.copiaDe.f.Name));
-        else if (x.destino) linhasTxt.push('É de: ' + pessoaDe(x.destino.f.Name) + ' ' + x.destino.k.mm + '/' + x.destino.k.aaaa + ' – pasta certa: ' + linkPasta(x.destino.a.ServerRelativeUrl));
-        linhasTxt.push('Guia: ' + linkArquivo(arqUrl(x.a, x.f.Name)));
-        linhasTxt.push('Pasta: ' + linkPasta(x.a.ServerRelativeUrl));
-        return linhasTxt.join('\n');
-      }).join('\n\n');
-      try { navigator.clipboard.writeText(txt).then(function () { bt.textContent = '✔ Copiado'; setTimeout(atualiza, 2500); }, function () { prompt('Copie:', txt); }); } catch (e) { prompt('Copie:', txt); }
+      var marc = caixas().filter(function (c) { return c.checked; }).map(function (c) { return probs[+c.dataset.i]; });
+      var sec = marc.length ? secDe(marc[0].a.ServerRelativeUrl) : '';
+      var hoje = new Date().toLocaleDateString('pt-BR');
+      var tit = 'Conferência de guias' + (sec ? ' – ' + sec : '') + ' – ' + hoje + ' – ' + marc.length + (marc.length === 1 ? ' guia' : ' guias');
+      var txt = [tit, ''], html = ['<p><b>' + esc(tit) + '</b></p>'];
+      marc.forEach(function (x, i) {
+        var g = x.g || {}, comp = x.k ? x.k.mm + '/' + x.k.aaaa : '';
+        var cab = (i + 1) + '. ' + pessoaDe(x.f.Name) + (comp ? ' – ' + comp : '');
+        var prob = NOMES_PROB[x.tipo][1];
+        var det = [];
+        if (x.tipo === 'valor') det.push('Valor da PD: R$ ' + x.k.valor + '  |  Valor na guia: R$ ' + g.valor);
+        else if (g.legivel && x.k) det.push('Valor: R$ ' + g.valor);
+        if (g.legivel) det.push('Processo na guia: ' + g.procTxt + (g.id ? '  |  ID da guia: ' + g.id : ''));
+        if (x.copiaDe) det.push('É uma cópia: a guia certa já está na pasta de ' + pessoaDe(x.copiaDe.f.Name));
+        else if (x.destino) det.push('Esta guia é de: ' + pessoaDe(x.destino.f.Name) + ' – ' + x.destino.k.mm + '/' + x.destino.k.aaaa);
+        var lg = linkArquivo(arqUrl(x.a, x.f.Name)), lp = linkPasta(x.a.ServerRelativeUrl), lc = x.destino && !x.copiaDe ? linkPasta(x.destino.a.ServerRelativeUrl) : '';
+        // texto simples: cada link sozinho na linha, sem espacos
+        txt.push(cab, prob);
+        det.forEach(function (d) { txt.push(d); });
+        txt.push('Abrir guia: ' + lg, 'Abrir pasta: ' + lp);
+        if (lc) txt.push('Pasta certa: ' + lc);
+        txt.push('');
+        // texto formatado (Teams/Outlook): links curtos clicaveis
+        html.push('<p><b>' + esc(cab) + '</b><br>' + esc(prob) + (det.length ? '<br>' + det.map(esc).join('<br>') : '') +
+          '<br><a href="' + esc(lg) + '">📄 Abrir guia</a> &nbsp;·&nbsp; <a href="' + esc(lp) + '">📂 Abrir pasta</a>' +
+          (lc ? ' &nbsp;·&nbsp; <a href="' + esc(lc) + '">📂 Pasta certa</a>' : '') + '</p>');
+      });
+      var plano = txt.join('\n').trim(), rico = html.join('');
+      function ok() { bt.textContent = '✔ Copiado – cole no Teams ou no e-mail'; setTimeout(atualiza, 3000); }
+      try {
+        if (window.ClipboardItem) {
+          navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([rico], { type: 'text/html' }), 'text/plain': new Blob([plano], { type: 'text/plain' }) })])
+            .then(ok, function () { navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); }); });
+        } else navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); });
+      } catch (e) { prompt('Copie:', plano); }
     };
   }
   // PD da pasta a que o arquivo de guia pertence (mesmo nome "... - Guia", ou mesmo mes e valor do nome)
