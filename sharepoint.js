@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.7.0';
+  var VERSAO = '3.7.1';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -899,14 +899,18 @@
     $('gdj_envBox').innerHTML = '<div class="gdj_caixa">' + h + '</div>';
     $('gdj_body').scrollTop = 0;
     $('gdj_fecHist').onclick = function () { $('gdj_envBox').innerHTML = ''; };
-    var lista = [], cacheSP = {};
+    var lista = [], cacheSP = {}, pedido = 0;
     async function carregar() {
+      var meu = ++pedido; // so a ultima escolha vale (a busca anterior pode terminar depois)
       var ver = $('gdj_hVer').value, per = $('gdj_hPer').value, desde = null;
       if (per !== '') { desde = new Date(); desde.setHours(0, 0, 0, 0); desde.setDate(desde.getDate() - (+per)); }
       if (ver === 'sp') {
         $('gdj_hArea').innerHTML = '<p>Buscando no SharePoint…</p>';
-        try { lista = cacheSP[per] || (cacheSP[per] = await subiramNoSharePoint(desde)); }
-        catch (e) { $('gdj_hArea').innerHTML = '<p class="gdj_er">Erro na busca: ' + esc(e.message) + '</p>'; return; }
+        var r;
+        try { r = cacheSP[per] || (cacheSP[per] = await subiramNoSharePoint(desde)); }
+        catch (e) { if (meu === pedido) $('gdj_hArea').innerHTML = '<p class="gdj_er">Erro na busca: ' + esc(e.message) + '</p>'; return; }
+        if (meu !== pedido) return;
+        lista = r;
       } else {
         lista = (lerLS('gdj_hist', []) || []).filter(function (e) {
           if (desde && e.t < desde.getTime()) return false;
