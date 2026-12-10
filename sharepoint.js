@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.1.0';
+  var VERSAO = '3.2.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -939,11 +939,14 @@
       ileg.map(function (x) { return '<li><a href="' + esc(linkArquivo(arqUrl(x.a, x.f.Name))) + '" target="_blank">' + esc(x.f.Name.slice(-90)) + '</a></li>'; }).join('') + '</ul></details>';
     if (probs.length) {
       probs.sort(function (a, b) { return (NOMES_PROB[a.tipo][0] === 'er' ? 0 : 1) - (NOMES_PROB[b.tipo][0] === 'er' ? 0 : 1) || a.f.Name.localeCompare(b.f.Name); });
-      h += '<table id="gdj_up"><tr><th>Arquivo na pasta</th><th>Problema</th><th>O que está escrito na guia</th><th>De quem é</th></tr>';
+      h += '<p style="margin:0 0 6px"><label><input type="checkbox" id="gdj_confTodas"> marcar todas</label> ' +
+        '<button class="gdj_btn sec" id="gdj_confErros">Marcar só as com erro (⛔)</button> ' +
+        '<button class="gdj_btn sec" id="gdj_confCopiar" disabled>📋 Copiar links das marcadas</button></p>';
+      h += '<table id="gdj_up"><tr><th></th><th>Arquivo na pasta</th><th>Problema</th><th>O que está escrito na guia</th><th>De quem é</th></tr>';
       probs.forEach(function (x, i) {
         x.linhaConf = i;
         var url = arqUrl(x.a, x.f.Name), np = NOMES_PROB[x.tipo];
-        h += '<tr data-c="' + i + '"><td><a href="' + esc(linkArquivo(url)) + '" target="_blank">📄 ' + esc(x.f.Name.slice(-95)) + '</a><br><a href="' + esc(linkPasta(x.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 abrir pasta</small></a></td>' +
+        h += '<tr data-c="' + i + '"><td><input type="checkbox" class="confSel" data-i="' + i + '"></td><td><a href="' + esc(linkArquivo(url)) + '" target="_blank">📄 ' + esc(x.f.Name.slice(-95)) + '</a><br><a href="' + esc(linkPasta(x.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 abrir pasta</small></a></td>' +
           '<td><span class="gdj_' + np[0] + '">' + np[1] + '</span>' + (x.tipo === 'valor' ? '<br><small>arquivo diz R$ ' + esc(x.k.valor) + '</small>' : '') + '</td>' +
           '<td>' + (x.g ? resumoGuia(x.g) : esc(x.erro || '')) + '</td>' +
           '<td class="dest">' + (x.copiaDe ? '<small>É uma <b>cópia</b>: a guia certa já está na pasta de <b>' + esc(pessoaDe(x.copiaDe.f.Name)) + '</b>. Esta cópia pode ir para a Lixeira.</small>' : x.destino ? '<b>' + esc(pessoaDe(x.destino.f.Name)) + '</b> ' + x.destino.k.mm + '/' + x.destino.k.aaaa + (x.destinoDuvida ? ' <span class="gdj_an">(confira o mês)</span>' : '') +
@@ -960,8 +963,38 @@
     $('gdj_fecConf').onclick = function () { $('gdj_envBox').innerHTML = ''; };
     if ($('gdj_corrigir')) $('gdj_corrigir').onclick = function () { corrigirTrocadas(moviveis, this); };
     if ($('gdj_reemitir')) $('gdj_reemitir').onclick = function () { prepararReemissao(reemitir, this); };
+    if (probs.length) ligarCopiaConferencia(probs);
     $('gdj_body').scrollTop = 0;
     info(graves ? 'Conferência: ' + graves + ' guia(s) com erro. Veja a lista no topo.' : 'Conferência: nenhum erro' + (probs.length ? ' (' + probs.length + ' para olhar).' : '.'));
+  }
+  // marcar linhas da conferencia e copiar os links (para mandar no Teams/e-mail)
+  function ligarCopiaConferencia(probs) {
+    var caixas = function () { return Array.prototype.slice.call($('gdj_envBox').querySelectorAll('input.confSel')); };
+    function atualiza() {
+      var n = caixas().filter(function (c) { return c.checked; }).length;
+      $('gdj_confCopiar').disabled = !n;
+      $('gdj_confCopiar').textContent = '📋 Copiar links das marcadas' + (n ? ' (' + n + ')' : '');
+    }
+    caixas().forEach(function (c) { c.onchange = atualiza; });
+    $('gdj_confTodas').onchange = function () { var v = this.checked; caixas().forEach(function (c) { c.checked = v; }); atualiza(); };
+    $('gdj_confErros').onclick = function () {
+      caixas().forEach(function (c) { c.checked = NOMES_PROB[probs[+c.dataset.i].tipo][0] === 'er'; });
+      $('gdj_confTodas').checked = false; atualiza();
+    };
+    $('gdj_confCopiar').onclick = function () {
+      var bt = this;
+      var txt = caixas().filter(function (c) { return c.checked; }).map(function (c) {
+        var x = probs[+c.dataset.i], g = x.g || {};
+        var linhasTxt = [x.f.Name, 'Problema: ' + NOMES_PROB[x.tipo][1].replace(/^[⛔⚠]+ ?/, '') +
+          (g.legivel ? ' (na guia: processo ' + g.procTxt + ', R$ ' + g.valor + (g.id ? ', ID ' + g.id : '') + ')' : '')];
+        if (x.copiaDe) linhasTxt.push('É cópia: a guia certa está na pasta de ' + pessoaDe(x.copiaDe.f.Name));
+        else if (x.destino) linhasTxt.push('É de: ' + pessoaDe(x.destino.f.Name) + ' ' + x.destino.k.mm + '/' + x.destino.k.aaaa + ' – pasta certa: ' + linkPasta(x.destino.a.ServerRelativeUrl));
+        linhasTxt.push('Guia: ' + linkArquivo(arqUrl(x.a, x.f.Name)));
+        linhasTxt.push('Pasta: ' + linkPasta(x.a.ServerRelativeUrl));
+        return linhasTxt.join('\n');
+      }).join('\n\n');
+      try { navigator.clipboard.writeText(txt).then(function () { bt.textContent = '✔ Copiado'; setTimeout(atualiza, 2500); }, function () { prompt('Copie:', txt); }); } catch (e) { prompt('Copie:', txt); }
+    };
   }
   // PD da pasta a que o arquivo de guia pertence (mesmo nome "... - Guia", ou mesmo mes e valor do nome)
   function pdDaGuia(x) {
