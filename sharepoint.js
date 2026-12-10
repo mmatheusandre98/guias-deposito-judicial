@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.8.0';
+  var VERSAO = '2.8.1';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -248,7 +248,7 @@
     '#gdj_body{flex:1;overflow:auto;padding:0 16px 10px}' +
     '#gdj_tab{width:100%;border-collapse:collapse}#gdj_tab th{position:sticky;top:0;background:#f4f7fb;text-align:left;padding:7px 6px;border-bottom:1px solid #d9e3ef;z-index:1;font-size:12px;color:#3d4a5c}' +
     '#gdj_tab td{border-bottom:1px solid #eef1f5;padding:6px;vertical-align:middle}#gdj_tab tr.off td{color:#999}' +
-    '#gdj_tab tr.g-feita td{background:#f5fbf5}#gdj_tab tr.g-andamento td{background:#fffcf0}#gdj_tab tr.g-erro td{background:#fff7f7}' +
+    '#gdj_tab tr.g-feita td{background:#f5fbf5}#gdj_tab tr.g-andamento td{background:#fffcf0}#gdj_tab tr.g-erro td{background:#fff7f7}#gdj_tab tr.g-semmae td{background:#fafafa}' +
     '#gdj_tab select{padding:2px;border:1px solid #c5ced9;border-radius:3px;font-size:12px}' +
     '#gdj_tab input.id{width:150px;font:12px Consolas,monospace;padding:3px;border:1px solid #ccc;border-radius:3px}' +
     '.gdj_bk{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;font-weight:700}.gdj_bk.BB{background:#ffe680;color:#4a3b00}.gdj_bk.CAIXA{background:#005ca9;color:#fff}' +
@@ -280,7 +280,7 @@
     '<span id="gdj_fsecW" style="display:none">Secretaria <select id="gdj_fsec"></select></span>' +
     'Competência <select id="gdj_comp"><option value="">—</option></select>' +
     'Banco <select id="gdj_fbanco"><option value="">Todos</option><option value="BB">BB</option><option value="CAIXA">CAIXA</option><option value="?">Não identificado</option></select>' +
-    'Mostrar <select id="gdj_fsit"><option value="abertas">Pendentes e em andamento</option><option value="">Todas</option><option value="pendente">Só pendentes</option><option value="andamento">Só em andamento</option><option value="feita">Só concluídas</option><option value="erro">Só com problema</option></select>' +
+    'Mostrar <select id="gdj_fsit"><option value="abertas">Pendentes e em andamento</option><option value="">Todas</option><option value="pendente">Só pendentes</option><option value="andamento">Só em andamento</option><option value="feita">Só concluídas</option><option value="erro">Só com problema</option><option value="semmae">Só sem guia mãe</option></select>' +
     '<input type="text" id="gdj_filtro" placeholder="Nome ou processo" style="width:190px"></div>' +
     // 3) resumo + marcar
     '<div class="gdj_sec"><span class="rot">3 · Marcar</span><label title="Marca/desmarca as linhas visíveis que podem ser emitidas"><input type="checkbox" id="gdj_todos"> todas as da tela</label>' +
@@ -449,7 +449,8 @@
   // situacao da linha: feita (guia no SharePoint), andamento (na fila / no banco), erro, pendente
   function grupo(l) {
     if (l.arqUrl || l.stc === 'ok') return 'feita';
-    if (!l.maeId || l.stc === 'er') return 'erro';
+    if (!l.maeId) return 'semmae';
+    if (l.stc === 'er') return 'erro';
     if (l.stc === 'an' || l.gerada) return 'andamento';
     return 'pendente';
   }
@@ -466,14 +467,14 @@
       if (!filtroBase(l)) return false;
       if (fb && (fb === '?' ? !!bancoDe(l) : bancoDe(l) !== fb)) return false;
       var g = grupo(l);
-      if (fs === 'abertas' && g === 'feita') return false;
+      if (fs === 'abertas' && (g === 'feita' || g === 'semmae')) return false; // sem guia mae: so pela etiqueta
       if (fs && fs !== 'abertas' && g !== fs) return false;
       return true;
     });
   }
   // resumo clicavel: cada etiqueta filtra a tabela (clicar de novo tira o filtro)
   function desenharResumo() {
-    var base = linhas.filter(filtroBase), c = { pendente: 0, andamento: 0, feita: 0, erro: 0, BB: 0, CAIXA: 0, nid: 0 };
+    var base = linhas.filter(filtroBase), c = { pendente: 0, andamento: 0, feita: 0, erro: 0, semmae: 0, BB: 0, CAIXA: 0, nid: 0 };
     base.forEach(function (l) { c[grupo(l)]++; var b = bancoDe(l); if (b) c[b]++; else if (l.maeId) c.nid++; });
     var fs = $('gdj_fsit').value, fb = $('gdj_fbanco').value;
     function chip(cls, f, v, txt, tit) {
@@ -486,6 +487,7 @@
       (c.andamento ? chip('an', 'sit', 'andamento', c.andamento + ' em andamento') : '') +
       (c.feita ? chip('ok', 'sit', 'feita', c.feita + ' concluídas') : '') +
       (c.erro ? chip('er', 'sit', 'erro', c.erro + ' com problema') : '') +
+      (c.semmae ? chip('', 'sit', 'semmae', c.semmae + ' sem guia mãe', 'PDs de processos sem o arquivo "GUIA - …" na pasta: não dá para emitir') : '') +
       chip('bb', 'banco', 'BB', 'BB ' + c.BB) + chip('cx', 'banco', 'CAIXA', 'CAIXA ' + c.CAIXA) +
       (c.nid ? chip('', 'banco', '?', c.nid + (identificando ? ' identificando banco…' : ' sem banco identificado')) : '');
     Array.prototype.forEach.call($('gdj_resumo').querySelectorAll('.gdj_chip'), function (el) {
