@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.10.0';
+  var VERSAO = '3.11.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -1140,7 +1140,7 @@
         '<button class="gdj_btn sec" id="gdj_confErros">Marcar só as com erro (⛔)</button> ' +
         '<button class="gdj_btn sec" id="gdj_confCopiar" disabled>📋 Copiar links das marcadas</button> ' +
         '<button class="gdj_btn sec" id="gdj_confReemitir" disabled title="Para cada guia marcada (de outra pessoa ou com valor errado): emite a guia certa da PD desta pasta; quando a nova subir, a errada sai da pasta">🔁 Reemitir as marcadas</button> ' +
-        '<button class="gdj_btn sec" id="gdj_confExcluir" disabled title="Manda para a Lixeira do SharePoint as guias marcadas que são de outra pessoa/processo">🗑 Excluir as marcadas</button> ' +
+        '<button class="gdj_btn sec" id="gdj_confExcluir" disabled title="Manda para a Lixeira do SharePoint as guias marcadas que são de outra pessoa/processo ou com valor diferente do da PD">🗑 Excluir as marcadas</button> ' +
         '<button class="gdj_btn sec" id="gdj_confCopiarExc" style="display:none" title="Copia, de todas as guias excluídas agora, o problema e o link da pasta, para mandar a quem vai verificar e emitir a correta">📋 Copiar as excluídas</button></p>';
       h += '<table id="gdj_up"><tr><th></th><th>Arquivo na pasta</th><th>Problema</th><th>O que está escrito na guia</th><th>De quem é</th></tr>';
       probs.forEach(function (x, i) {
@@ -1201,15 +1201,16 @@
     }
     function marcadasExcluir() {
       return caixas().filter(function (c) { return c.checked; }).map(function (c) { return probs[+c.dataset.i]; })
-        .filter(function (x) { return x.tipo === 'outra' && !x.excluida; });
+        .filter(function (x) { return (x.tipo === 'outra' || x.tipo === 'valor') && !x.excluida; });
     }
     $('gdj_confExcluir').onclick = async function () {
       var lista = marcadasExcluir(); if (!lista.length) return;
       var nomes = lista.map(function (x) {
+        if (x.tipo === 'valor') return '• ' + x.f.Name.slice(-90) + '\n    (valor errado: guia de R$ ' + (x.g ? x.g.valor : '?') + ', PD de R$ ' + (x.k ? x.k.valor : '?') + ' – não pague; a PD volta a ficar pendente para emitir de novo)';
         return '• ' + x.f.Name.slice(-90) + (x.copiaDe ? '\n    (cópia: a certa continua na pasta de ' + pessoaDe(x.copiaDe.f.Name) + ')' :
           x.destino ? '\n    ⚠ esta guia é de ' + pessoaDe(x.destino.f.Name) + ' ' + x.destino.k.mm + '/' + x.destino.k.aaaa + ' – se excluir, a pasta dela fica sem esta guia (para mover, use ↪ Corrigir)' : '');
       });
-      if (!confirm('Excluir ' + lista.length + ' guia(s) de outra pessoa/processo?\n\n' + nomes.join('\n') +
+      if (!confirm('Excluir ' + lista.length + ' guia(s) errada(s)?\n\n' + nomes.join('\n') +
         '\n\nElas vão para a Lixeira do SharePoint (dá para restaurar por lá). A PD desta pasta volta a aparecer como pendente na próxima busca.')) return;
       var bt = this, ok = 0; bt.disabled = true;
       for (var i = 0; i < lista.length; i++) {
