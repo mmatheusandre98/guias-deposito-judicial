@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.3.0';
+  var VERSAO = '3.4.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -951,7 +951,11 @@
       ileg.map(function (x) { return '<li><a href="' + esc(linkArquivo(arqUrl(x.a, x.f.Name))) + '" target="_blank">' + esc(x.f.Name.slice(-90)) + '</a></li>'; }).join('') + '</ul></details>';
     if (probs.length) {
       probs.sort(function (a, b) { return (NOMES_PROB[a.tipo][0] === 'er' ? 0 : 1) - (NOMES_PROB[b.tipo][0] === 'er' ? 0 : 1) || a.f.Name.localeCompare(b.f.Name); });
-      h += '<p style="margin:0 0 6px"><label><input type="checkbox" id="gdj_confTodas"> marcar todas</label> ' +
+      var contTipo = {}; probs.forEach(function (x) { contTipo[x.tipo] = (contTipo[x.tipo] || 0) + 1; });
+      h += '<p style="margin:0 0 6px">Problema <select id="gdj_confFiltro"><option value="">Todos (' + probs.length + ')</option>' +
+        ['outra', 'valor', 'dup', 'proc', 'erro'].filter(function (k) { return contTipo[k]; }).map(function (k) { return '<option value="' + k + '">' + NOMES_PROB[k][1] + ' (' + contTipo[k] + ')</option>'; }).join('') +
+        '</select></p>';
+      h += '<p style="margin:0 0 6px"><label><input type="checkbox" id="gdj_confTodas"> marcar todas da tela</label> ' +
         '<button class="gdj_btn sec" id="gdj_confErros">Marcar só as com erro (⛔)</button> ' +
         '<button class="gdj_btn sec" id="gdj_confCopiar" disabled>📋 Copiar links das marcadas</button> ' +
         '<button class="gdj_btn sec" id="gdj_confReemitir" disabled title="Para cada guia marcada (de outra pessoa ou com valor errado): emite a guia certa da PD desta pasta; quando a nova subir, a errada sai da pasta">🔁 Reemitir as marcadas</button></p>';
@@ -983,6 +987,17 @@
   // marcar linhas da conferencia e copiar os links (para mandar no Teams/e-mail)
   function ligarCopiaConferencia(probs) {
     var caixas = function () { return Array.prototype.slice.call($('gdj_envBox').querySelectorAll('input.confSel')); };
+    // so as linhas que aparecem com o filtro de problema
+    var visiveisConf = function () { return caixas().filter(function (c) { return c.closest('tr').style.display !== 'none'; }); };
+    $('gdj_confFiltro').onchange = function () {
+      var f = this.value;
+      caixas().forEach(function (c) {
+        var mostra = !f || probs[+c.dataset.i].tipo === f;
+        c.closest('tr').style.display = mostra ? '' : 'none';
+        if (!mostra) c.checked = false; // escondida nao vai junto na copia/reemissao
+      });
+      $('gdj_confTodas').checked = false; atualiza();
+    };
     function atualiza() {
       var n = caixas().filter(function (c) { return c.checked; }).length;
       $('gdj_confCopiar').disabled = !n;
@@ -1002,9 +1017,10 @@
       prepararReemissao(lista, this);
     };
     caixas().forEach(function (c) { c.onchange = atualiza; });
-    $('gdj_confTodas').onchange = function () { var v = this.checked; caixas().forEach(function (c) { c.checked = v; }); atualiza(); };
+    $('gdj_confTodas').onchange = function () { var v = this.checked; visiveisConf().forEach(function (c) { c.checked = v; }); atualiza(); };
     $('gdj_confErros').onclick = function () {
-      caixas().forEach(function (c) { c.checked = NOMES_PROB[probs[+c.dataset.i].tipo][0] === 'er'; });
+      caixas().forEach(function (c) { c.checked = false; });
+      visiveisConf().forEach(function (c) { c.checked = NOMES_PROB[probs[+c.dataset.i].tipo][0] === 'er'; });
       $('gdj_confTodas').checked = false; atualiza();
     };
     $('gdj_confCopiar').onclick = function () {

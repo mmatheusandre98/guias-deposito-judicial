@@ -34,6 +34,7 @@ Depois de uma busca, clique em **✅ Conferir guias** (linha 1). O painel abre c
 - **⛔ Valor da guia diferente do da PD** – guia emitida com valor errado: não pague.
 - **🔁 Reemitir do jeito certo as guias erradas** – põe as PDs dessas guias na lista, já marcadas (🔁 Reemissão). Emita pelo **▶ Emitir BB / ▶ Emitir CAIXA** como sempre e suba pelo 📥. Quando a guia nova subir (conferida), a errada vai para a Lixeira e a certa fica no lugar, com o mesmo nome.
 - **⛔ Mesma guia em mais de uma pasta** e **⚠ Processo diferente (mesmo nome)** – para olhar.
+- **Problema** (no topo da lista) – escolha qual problema mostrar (guia de outra pessoa, valor diferente, mesma guia em duas pastas…). "marcar todas da tela" e os botões valem só para o que está aparecendo.
 - **🔁 Reemitir as marcadas** – para guia de outra pessoa ou com valor errado: marque a linha e clique. A PD daquela pasta entra na lista já marcada; emita pelo **▶ Emitir BB / CAIXA** e suba pelo 📥. Quando a guia nova (conferida) subir, a errada sai da pasta: se for de outra pessoa e a pasta dela ainda não tiver guia do mês, vai para lá; senão, vai para a Lixeira.
 - **📋 Copiar links das marcadas** – marque as linhas (ou "marcar todas" / "Marcar só as com erro") e copie: vai o nome do arquivo, o problema, de quem é a guia e os links da guia e da pasta, prontos para colar no Teams ou no e-mail.
 
