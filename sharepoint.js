@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.5.0';
+  var VERSAO = '3.6.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -959,7 +959,8 @@
         '<button class="gdj_btn sec" id="gdj_confErros">Marcar só as com erro (⛔)</button> ' +
         '<button class="gdj_btn sec" id="gdj_confCopiar" disabled>📋 Copiar links das marcadas</button> ' +
         '<button class="gdj_btn sec" id="gdj_confReemitir" disabled title="Para cada guia marcada (de outra pessoa ou com valor errado): emite a guia certa da PD desta pasta; quando a nova subir, a errada sai da pasta">🔁 Reemitir as marcadas</button> ' +
-        '<button class="gdj_btn sec" id="gdj_confExcluir" disabled title="Manda para a Lixeira do SharePoint as guias marcadas que são de outra pessoa/processo">🗑 Excluir as marcadas</button></p>';
+        '<button class="gdj_btn sec" id="gdj_confExcluir" disabled title="Manda para a Lixeira do SharePoint as guias marcadas que são de outra pessoa/processo">🗑 Excluir as marcadas</button> ' +
+        '<button class="gdj_btn sec" id="gdj_confCopiarExc" style="display:none" title="Copia, de todas as guias excluídas agora, o problema e o link da pasta, para mandar a quem vai verificar e emitir a correta">📋 Copiar as excluídas</button></p>';
       h += '<table id="gdj_up"><tr><th></th><th>Arquivo na pasta</th><th>Problema</th><th>O que está escrito na guia</th><th>De quem é</th></tr>';
       probs.forEach(function (x, i) {
         x.linhaConf = i;
@@ -1003,6 +1004,9 @@
       var n = caixas().filter(function (c) { return c.checked; }).length;
       $('gdj_confCopiar').disabled = !n;
       $('gdj_confCopiar').textContent = '📋 Copiar links das marcadas' + (n ? ' (' + n + ')' : '');
+      var nx = probs.filter(function (x) { return x.excluida; }).length;
+      $('gdj_confCopiarExc').style.display = nx ? '' : 'none';
+      $('gdj_confCopiarExc').textContent = '📋 Copiar as excluídas (' + nx + ') – problema e link da pasta';
       var ne = marcadasExcluir().length;
       $('gdj_confExcluir').disabled = !ne;
       $('gdj_confExcluir').textContent = '🗑 Excluir as marcadas' + (ne ? ' (' + ne + ')' : '');
@@ -1052,11 +1056,15 @@
       $('gdj_confTodas').checked = false; atualiza();
     };
     $('gdj_confCopiar').onclick = function () {
-      var bt = this;
-      var marc = caixas().filter(function (c) { return c.checked; }).map(function (c) { return probs[+c.dataset.i]; });
+      copiarConf(caixas().filter(function (c) { return c.checked; }).map(function (c) { return probs[+c.dataset.i]; }), this, '');
+    };
+    $('gdj_confCopiarExc').onclick = function () {
+      copiarConf(probs.filter(function (x) { return x.excluida; }), this, 'Guias excluídas para verificar e corrigir');
+    };
+    function copiarConf(marc, bt, titulo) {
       var sec = marc.length ? secDe(marc[0].a.ServerRelativeUrl) : '';
       var hoje = new Date().toLocaleDateString('pt-BR');
-      var tit = 'Conferência de guias' + (sec ? ' – ' + sec : '') + ' – ' + hoje + ' – ' + marc.length + (marc.length === 1 ? ' guia' : ' guias');
+      var tit = (titulo || 'Conferência de guias') + (sec ? ' – ' + sec : '') + ' – ' + hoje + ' – ' + marc.length + (marc.length === 1 ? ' guia' : ' guias');
       var txt = [tit, ''], html = ['<p><b>' + esc(tit) + '</b></p>'];
       marc.forEach(function (x, i) {
         var g = x.g || {}, comp = x.k ? x.k.mm + '/' + x.k.aaaa : '';
@@ -1068,16 +1076,18 @@
         if (g.legivel) det.push('Processo na guia: ' + g.procTxt + (g.id ? '  |  ID da guia: ' + g.id : ''));
         if (x.copiaDe) det.push('É uma cópia: a guia certa já está na pasta de ' + pessoaDe(x.copiaDe.f.Name));
         else if (x.destino) det.push('Esta guia é de: ' + pessoaDe(x.destino.f.Name) + ' – ' + x.destino.k.mm + '/' + x.destino.k.aaaa);
-        var lg = linkArquivo(arqUrl(x.a, x.f.Name)), lp = linkPasta(x.a.ServerRelativeUrl), lc = x.destino && !x.copiaDe ? linkPasta(x.destino.a.ServerRelativeUrl) : '';
+        if (x.excluida) det.push('Situação: a guia errada foi EXCLUÍDA (está na Lixeira do SharePoint). A pasta ficou sem guia deste mês – verificar e emitir a correta.');
+        var lg = x.excluida ? '' : linkArquivo(arqUrl(x.a, x.f.Name)), lp = linkPasta(x.a.ServerRelativeUrl), lc = x.destino && !x.copiaDe ? linkPasta(x.destino.a.ServerRelativeUrl) : '';
         // texto simples: cada link sozinho na linha, sem espacos
         txt.push(cab, prob);
         det.forEach(function (d) { txt.push(d); });
-        txt.push('Abrir guia: ' + lg, 'Abrir pasta: ' + lp);
+        if (lg) txt.push('Abrir guia: ' + lg);
+        txt.push('Abrir pasta: ' + lp);
         if (lc) txt.push('Pasta certa: ' + lc);
         txt.push('');
         // texto formatado (Teams/Outlook): links curtos clicaveis
         html.push('<p><b>' + esc(cab) + '</b><br>' + esc(prob) + (det.length ? '<br>' + det.map(esc).join('<br>') : '') +
-          '<br><a href="' + esc(lg) + '">📄 Abrir guia</a> &nbsp;·&nbsp; <a href="' + esc(lp) + '">📂 Abrir pasta</a>' +
+          '<br>' + (lg ? '<a href="' + esc(lg) + '">📄 Abrir guia</a> &nbsp;·&nbsp; ' : '') + '<a href="' + esc(lp) + '">📂 Abrir pasta</a>' +
           (lc ? ' &nbsp;·&nbsp; <a href="' + esc(lc) + '">📂 Pasta certa</a>' : '') + '</p>');
       });
       var plano = txt.join('\n').trim(), rico = html.join('');
@@ -1088,7 +1098,7 @@
             .then(ok, function () { navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); }); });
         } else navigator.clipboard.writeText(plano).then(ok, function () { prompt('Copie:', plano); });
       } catch (e) { prompt('Copie:', plano); }
-    };
+    }
   }
   // a pasta da PD d ainda nao tem guia daquele mes/valor?
   function vagaLivre(arqs, d) {
