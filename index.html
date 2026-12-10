@@ -135,7 +135,7 @@
   <div class="passo"><div class="b">2</div><div class="c">
     <p>O painel é organizado em 3 linhas:</p>
     <ul>
-      <li><b>1 · Buscar</b> – <b>🔎 Buscar PDs sem guia</b> lê a pasta das Opções (ex.: <code>RP PENSÃO</code> ou <code>SEEDUC</code>, uns 30 s); <b>📂 Só na pasta aberta</b> procura só na pasta aberta no SharePoint (um processo leva poucos segundos); <b>🗂 Secretaria aberta</b> verifica todos os processos da secretaria em que você está no SharePoint (ex.: abriu algo dentro de <code>SEEDUC</code> → procura em toda a <code>SEEDUC</code>) e mostra se falta emitir mais alguma guia. Assim que a busca termina, o painel já lê as guias mães e mostra em cada linha se é <b>BB</b> ou <b>CAIXA</b> (o botão <b>🏦 Identificar bancos</b> faz isso de novo, se precisar). Na mesma linha: <b>📥 Subir guias baixadas</b>.</li>
+      <li><b>1 · Buscar</b> – <b>🔎 Buscar PDs sem guia</b> lê a pasta das Opções (ex.: <code>RP PENSÃO</code> ou <code>SEEDUC</code>, uns 30 s); <b>📂 Só na pasta aberta</b> procura só na pasta aberta no SharePoint (um processo leva poucos segundos); <b>🗂 Secretaria aberta</b> verifica todos os processos da secretaria em que você está no SharePoint (ex.: abriu algo dentro de <code>SEEDUC</code> → procura em toda a <code>SEEDUC</code>) e mostra se falta emitir mais alguma guia. Assim que a busca termina, o painel já lê as guias mães e mostra em cada linha se é <b>BB</b> ou <b>CAIXA</b> (o botão <b>🏦 Identificar bancos</b> faz isso de novo, se precisar). Na mesma linha: <b>📥 Subir guias baixadas</b> e <b>✅ Conferir guias</b> (veja o passo 3).</li>
       <li><b>2 · Filtrar</b> – Secretaria (quando houver mais de uma), Competência, Banco, Mostrar (pendentes / todas / concluídas / com problema) e busca por nome ou processo.</li>
       <li><b>3 · Marcar</b> – "todas as da tela" e o resumo: quantas PDs, pendentes, em andamento, concluídas, com problema, BB e CAIXA. <b>Clique numa etiqueta</b> (ex.: "CAIXA 12" ou "41 pendentes") para mostrar só essas; clique de novo para tirar o filtro.</li>
     </ul>
@@ -206,7 +206,7 @@
     <p>Clique no quadro tracejado e escolha os PDFs que você baixou (na pasta <b>Downloads</b>), ou arraste os arquivos para dentro do quadro.</p>
   </div></div>
   <div class="passo"><div class="b">3</div><div class="c">
-    <p>O painel lê cada guia e mostra para qual PD ela vai, comparando o <b>processo</b> e o <b>valor</b> escritos na guia. Se aparecer <b>"confira"</b>, ele não conseguiu ler o PDF e usou a ordem em que as guias foram geradas. Corrija na lista, se precisar.</p>
+    <p>O painel <b>lê cada guia</b> e liga à PD pelo <b>processo</b> e pelo <b>valor escritos na guia</b> (e pelo ID da guia nova, quando o BB mostrou). O <b>nome do arquivo não manda</b>: se a guia foi salva com o nome de outra pessoa, ela vai para a PD certa mesmo assim. <b>✔ confere</b> = processo e valor batem. Guia que não bate com nenhuma PD fica sem destino para você escolher; se você escolher uma PD que não bate, aparece um aviso antes de enviar.</p>
   </div></div>
   <div class="passo"><div class="b">4</div><div class="c">
     <p>Clique em <b>⬆ Enviar</b>. Cada guia vai para a <b>pasta do ano</b> da PD, com o nome da PD e <b>Guia</b> no lugar do número:</p>
@@ -214,7 +214,14 @@
     Se a PD tem <code>(RP)</code>, a guia fica <code>… - Guia (RP).pdf</code>.</p>
   </div></div>
 
-  <div class="dica">Para subir uma guia só, use o <b>📎</b> na linha dela. Se o BB deixar, o script já pega o PDF sozinho e sobe na hora, e a linha fica <b>✔ Guia salva no SharePoint</b> sem você baixar nada.</div>
+  <div class="passo"><div class="b">✅</div><div class="c">
+    <p><b>Conferir guias:</b> depois de uma busca, clique em <b>✅ Conferir guias</b>. O painel abre cada guia do ano nas pastas da busca e confere o <b>processo</b>, o <b>nome</b> e o <b>valor</b> escritos nela. Aparece:</p>
+    <p><b>⛔ Guia de outra pessoa/processo</b> – mostra de quem ela é. O botão <b>↪ Pôr as guias trocadas nas pastas certas</b> move cada uma para a PD dona dela, com o nome certo; o arquivo errado vai para a <b>Lixeira</b> do SharePoint (dá para restaurar).<br>
+    <b>⛔ Valor diferente</b> – a guia foi emitida com valor errado: não pague, emita de novo.<br>
+    <b>⛔ Mesma guia em duas pastas</b> e <b>⚠ Processo diferente (mesmo nome)</b> – para olhar.</p>
+  </div></div>
+
+  <div class="dica">Para subir uma guia só, use o <b>📎</b> na linha dela (ele também confere a guia). Se o BB deixar, o script já pega o PDF sozinho e sobe na hora, e a linha fica <b>✔ Guia salva no SharePoint</b> sem você baixar nada.</div>
 </section>
 
 <!-- ============================== 4 ============================== -->
@@ -254,6 +261,8 @@
       <li>No formulário do BB, confere se o <b>processo</b> é o mesmo da PD. Se não for, não preenche.</li>
       <li>O captcha e o clique em <b>Continuar</b> (que cria a guia no BB) são sempre seus.</li>
       <li>Nunca sobrescreve arquivo no SharePoint. A lista só é entregue para o site do BB.</li>
+      <li>Só sobe uma guia se o <b>processo e o valor escritos nela</b> baterem com a PD (ou se você confirmar o aviso). Nunca liga guia a PD "pela ordem".</li>
+      <li>No comprovante do BB, confere se aparecem o processo e o valor da PD e guarda o ID da guia nova.</li>
     </ul>
   </div>
   <div class="atencao"><b>Fora do automático (fazer à mão):</b> guias da CAIXA e PDs com mais de um vínculo no mesmo mês ("Vinc. 1", "Vinc. 2").</div>

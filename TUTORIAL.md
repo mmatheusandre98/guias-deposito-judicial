@@ -20,10 +20,19 @@ A versão completa, com figuras, está na página do projeto (`index.html`, publ
 ## 3. Subir no SharePoint
 
 1. No painel, clique em **📥 Subir guias baixadas** e escolha (ou arraste) os PDFs baixados.
-2. Confira para qual PD cada guia vai ("confira" = foi pela ordem de geração) e clique em **⬆ Enviar**.
-3. Cada guia vai para a pasta do ano da PD como `… - Guia.pdf` (ou `… - Guia (RP).pdf`).
+2. O painel **lê cada guia** e liga à PD pelo **processo e valor escritos na guia** (e pelo ID da guia nova, quando o BB mostrou). O nome do arquivo não manda: se você salvou com o nome de outra pessoa, ele ignora o nome e manda para a PD certa. **✔ confere** = processo e valor batem. Guia que não bate com nenhuma PD fica sem destino (escolha à mão).
+3. Clique em **⬆ Enviar**. Se alguma guia escolhida à mão não bater com a PD, aparece um aviso antes de enviar.
+4. Cada guia vai para a pasta do ano da PD como `… - Guia.pdf` (ou `… - Guia (RP).pdf`).
 
-Para uma guia só, use o 📎 da linha.
+Para uma guia só, use o 📎 da linha (ele também confere e avisa se não bater).
+
+### ✅ Conferir guias
+
+Depois de uma busca, clique em **✅ Conferir guias** (linha 1). O painel abre cada guia do ano nas pastas da busca e confere o **processo**, o **nome** e o **valor** escritos nela. Mostra:
+
+- **⛔ Guia de outra pessoa/processo** – e de quem ela é (pasta certa). O botão **↪ Pôr as guias trocadas nas pastas certas** move cada uma para a PD dona dela, com o nome certo; o arquivo errado vai para a Lixeira do SharePoint (dá para restaurar).
+- **⛔ Valor da guia diferente do da PD** – guia emitida com valor errado: não pague, emita de novo.
+- **⛔ Mesma guia em mais de uma pasta** e **⚠ Processo diferente (mesmo nome)** – para olhar.
 
 ## 4. Se algo der errado
 
@@ -43,6 +52,8 @@ Para uma guia só, use o 📎 da linha.
 - Confere o processo na tela do BB antes de preencher.
 - Captcha e Continuar sempre ficam com você.
 - Nunca sobrescreve arquivo no SharePoint.
+- Só sobe uma guia se o processo e o valor escritos nela baterem com a PD (ou se você confirmar o aviso).
+- No comprovante do BB, confere se aparecem o processo e o valor da PD e guarda o ID da guia nova.
 - Fora do automático: guias da CAIXA e PDs com "Vinc. 1/Vinc. 2" no mesmo mês.
 
 ---

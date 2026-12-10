@@ -268,17 +268,27 @@
   // copia o nome certo do arquivo e avisa o SharePoint; o PDF baixado sobe pelo "Subir guias baixadas".
   function imprimirGuia(it, d) {
     mudar(it, 'gerada');
-    avisar(it, 'Guia criada no BB – imprima/baixe e suba pelo 📥 (ou 📎)', 'an', { gerada: true });
+    // confere a tela do comprovante: processo e valor tem que ser os da PD; guarda o ID da guia nova
+    // (o painel usa esse ID para ligar o PDF baixado a PD certa, sem depender do nome do arquivo)
+    var tx = (d.body.innerText || '') + ' ' + (d.body.textContent || '');
+    var ids = [];
+    (tx.match(/\d[\d.\-\/ ]{13,26}\d/g) || []).forEach(function (x) { x = digitos(x); if (x.length >= 17 && x.length <= 19 && x !== digitos(it.idMae) && ids.indexOf(x) < 0) ids.push(x); });
+    var valores = (tx.match(/\d[\d.]*,\d{2}/g) || []).map(digitos);
+    var valorOk = valores.indexOf(digitos(it.valor)) >= 0;
+    var procOk = !it.proc || digitos(tx).indexOf(digitos(it.proc)) >= 0;
+    avisar(it, (valorOk && procOk ? '' : '⚠ Confira a guia (a tela do BB não mostrou o processo/valor) – ') + 'Guia criada no BB – imprima/baixe e suba pelo 📥 (ou 📎)', 'an', { gerada: true, idsNovos: ids.slice(0, 6) });
     var btn = botaoImprimirGuia(d);
     if (btn) {
       btn.style.outline = '4px solid #ffb900'; btn.style.outlineOffset = '3px';
       try { btn.scrollIntoView({ block: 'center' }); } catch (e) {}
     }
     var nome = (it.guia || '').replace(/\.pdf$/i, '');
-    faixa('✔ Guia criada no BB. Clique em <u>IMPRIMIR GUIA</u> (contornado em amarelo) e baixe pela setinha ⬇ da janela da guia.' +
+    var alerta = !valorOk || !procOk ? '<div style="background:#a4262c;padding:6px;margin-bottom:6px">⚠ ATENÇÃO: não achei nesta tela ' + (!procOk ? 'o processo ' + esc(it.proc) : '') + (!procOk && !valorOk ? ' nem ' : '') + (!valorOk ? 'o valor R$ ' + esc(it.valor) : '') +
+      ' (' + esc(it.titulo) + '). Abra a guia e confira o processo, o nome e o valor antes de pagar.</div>' : '';
+    faixa(alerta + '✔ Guia criada no BB. Clique em <u>IMPRIMIR GUIA</u> (contornado em amarelo) e baixe pela setinha ⬇ da janela da guia.' +
       '<br><small>Ao salvar, cole o nome certo (já copiado): <b>' + esc(nome) + '</b></small>' +
       '<br><button id="gdjb_nome" style="margin-top:6px;padding:4px 10px;border-radius:4px;border:0;cursor:pointer">📋 Copiar o nome de novo</button>' +
-      ' Depois clique em <b>⏭ Próxima guia</b>.', VERDE);
+      ' Depois clique em <b>⏭ Próxima guia</b>.', alerta ? AMARELO : VERDE);
     copiar(nome);
     var b = $('gdjb_nome'); if (b) b.onclick = function () { copiar(nome); b.textContent = '✔ Copiado'; };
   }

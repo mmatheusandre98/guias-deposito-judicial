@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '2.9.0';
+  var VERSAO = '3.0.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -128,7 +128,12 @@
   function linkArquivo(p) { return p ? location.origin + p.split('/').map(encodeURIComponent).join('/') + '?web=1' : ''; }
   // envia a guia para a pasta do ano da PD e guarda o registro com os links
   var enviadas = [];
-  async function salvarGuia(l, u8) {
+  // opts.forcar: a pessoa ja viu a diferenca e confirmou
+  async function salvarGuia(l, u8, opts) {
+    if (!(opts && opts.forcar)) {
+      var cf = await conferirPdf(l, u8);
+      if (cf.prob.length) throw new Error('a guia não bate com a PD (' + cf.prob.join('; ') + ') – nada foi enviado');
+    }
     var arq = await subir(l.anoId, l.guia, u8);
     var pasta = arq ? arq.slice(0, arq.lastIndexOf('/')) : l.anoUrl;
     l.sel = false; l.gerada = true; l.arqUrl = arq || ''; l.pastaUrl = pasta;
@@ -215,7 +220,7 @@
     } catch (e) { return false; }
   }
   async function lerMae(fileId) {
-    var cache = lerLS('gdj_ids3', {}) || {};
+    var cache = lerLS('gdj_ids4', {}) || {};
     if (cache[fileId] && (cache[fileId].id || cache[fileId].caixa)) return cache[fileId];
     var txt = await textoPdf(await baixarArquivo(fileId));
     var m = /\bID(?:\s*Nr\.?)?\s*:?\s*(\d{15,19})\b/i.exec(txt);
@@ -226,13 +231,83 @@
     var tipo = /TRIBUNAL REGIONAL DO TRABALHO|TRT\s+\d|JUSTI[ÇC]A DO TRABALHO|VARA DO TRABALHO/i.test(txt) ? 'T'
       : /JUSTI[ÇC]A FEDERAL|TRIBUNAL REGIONAL FEDERAL|\bTRF\b|SE[ÇC][ÃA]O JUDICI[ÁA]RIA/i.test(txt) ? 'F'
       : /TRIBUNAL DE JUSTI[ÇC]A|JUSTI[ÇC]A DO ESTADO/i.test(txt) ? 'E' : '';
-    var res = { id: m && !caixa ? m[1] : '', tipo: tipo, caixa: caixa };
-    if (res.id || res.caixa) { cache[fileId] = res; gravarLS('gdj_ids3', cache); }
+    var procs = [];
+    (txt.match(/\d{7}\s*-\s*\d{2}\s*\.\s*\d{4}\s*\.\s*\d\s*\.\s*\d{2}\s*\.\s*\d{4}|\d{4}\.\d{3}\.\d{6}-\d|\b\d{20}\b/g) || []).forEach(function (x) { x = digitos(x); if (procs.indexOf(x) < 0 && procs.length < 6) procs.push(x); });
+    var res = { id: m && !caixa ? m[1] : '', tipo: tipo, caixa: caixa, procs: procs };
+    if (res.id || res.caixa) { cache[fileId] = res; gravarLS('gdj_ids4', cache); }
     return res;
   }
 
+  // ---------- conteudo das guias (para conferir se a guia e mesmo daquela PD) ----------
+  function valorDeCentavos(s) {
+    var n = parseInt(s, 10); if (!(n > 0)) return '';
+    var r = String(n); while (r.length < 3) r = '0' + r;
+    return r.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + r.slice(-2);
+  }
+  // le processo, valor, ID e nomes escritos na guia (BB ou CAIXA)
+  function infoGuia(txt) {
+    var g = { banco: '', proc: '', procTxt: '', valor: '', id: '', conta: '', partes: '', legivel: false };
+    var t = String(txt || '').replace(/\s+/g, ' ');
+    var mb = /Processo:\s*(.+?)\s+-\s+ID\s*(\d{15,19})/i.exec(t);
+    if (mb) {
+      g.banco = 'BB'; g.procTxt = mb[1].trim(); g.id = mb[2];
+      var pt = /^(.*?)\bProcesso:/i.exec(t); g.partes = pt ? pt[1].slice(-250) : '';
+    } else if (/txtProcesso|txtConta/.test(t)) {
+      g.banco = 'CAIXA';
+      var mc = /txtProcesso\s+([\d.\-]+)/.exec(t); g.procTxt = mc ? mc[1] : '';
+      var ct = /txtConta\s+(\S+)/.exec(t); g.conta = ct ? ct[1] : '';
+      var ti = /txtTedJudicialId\s+(\d+)/.exec(t); g.id = ti ? ti[1] : '';
+    }
+    g.proc = digitos(g.procTxt);
+    // valor: fim da linha digitavel (BB) ou do codigo de barras de 47 digitos (CAIXA)
+    var ld = /\b\d{5}\.\d{5} \d{5}\.\d{6} \d{5}\.\d{6} \d (\d{14})\b/.exec(t), cb = /\b(\d{47})\b/.exec(t);
+    if (ld) g.valor = valorDeCentavos(ld[1].slice(4)); else if (cb) g.valor = valorDeCentavos(cb[1].slice(37));
+    if (!g.valor) { var vr = /R\$\s+([\d.]+,\d{2})\s+GUIA/i.exec(t); if (vr) g.valor = vr[1]; }
+    g.legivel = !!(g.proc && g.valor);
+    return g;
+  }
+  function semAcento(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
+  var PREP = { DE: 1, DA: 1, DO: 1, DOS: 1, DAS: 1, VINC: 1 };
+  // o nome da pessoa aparece na guia (Reclamante/Reclamado/Autor)? null = nao da para saber
+  function nomeBate(pessoa, partes) {
+    var p = semAcento(partes), tk = semAcento(pessoa).split(/[^A-Z]+/).filter(function (w) { return w.length >= 3 && !PREP[w]; });
+    if (!tk.length || !p) return null;
+    return tk.filter(function (w) { return p.indexOf(w) >= 0; }).length >= Math.min(2, tk.length);
+  }
+  // o processo da guia e o da pasta? (aceita o numero antigo do TJ se ele estiver no nome da pasta/PD ou na guia mae)
+  function procBate(g, ctx) {
+    if (!g.proc) return null;
+    if (g.proc.length === 20 && g.proc === digitos(ctx.proc)) return true;
+    var onde = (ctx.nomes || []).map(digitos).join(' ') + ' ' + (ctx.maeProcs || []).join(' ');
+    return g.proc.length >= 10 && onde.indexOf(g.proc) >= 0;
+  }
+  function ctxDe(l) { return { proc: l.proc, nomes: [l.caso ? l.caso.nome : '', l.pd], maeProcs: l.maeProcs }; }
+  // diferencas entre a guia e a PD (vazio = tudo certo)
+  function problemasGuia(l, g) {
+    if (!g.legivel) return ['não consegui ler o processo e o valor no PDF'];
+    var pr = [];
+    if (digitos(g.valor) !== digitos(l.valor)) pr.push('valor na guia R$ ' + g.valor + ', na PD R$ ' + l.valor);
+    if (procBate(g, ctxDe(l)) === false) pr.push('processo na guia ' + g.procTxt + (nomeBate(l.titulo, g.partes) ? ' (mesmo nome)' : ' – parece ser de OUTRA PESSOA'));
+    if (g.banco && bancoDe(l) && g.banco !== bancoDe(l)) pr.push('guia do ' + g.banco + ', a PD é do ' + bancoDe(l));
+    return pr;
+  }
+  async function procsDaMae(l) {
+    if (l.maeProcs || !l.maeId) return;
+    try { l.maeProcs = (await lerMae(l.maeId)).procs || []; } catch (e) { l.maeProcs = []; }
+  }
+  async function conferirPdf(l, u8) {
+    var g; try { g = infoGuia(await textoPdf(u8)); } catch (e) { g = infoGuia(''); }
+    if (g.legivel && procBate(g, ctxDe(l)) === false) await procsDaMae(l);
+    return { g: g, prob: problemasGuia(l, g) };
+  }
+  function resumoGuia(g) {
+    if (!g || !g.legivel) return '<span class="gdj_an">não deu para ler o PDF</span>';
+    return 'Proc. ' + esc(g.procTxt) + ' · R$ ' + esc(g.valor) + (g.id ? ' · ID ' + esc(g.id) : '') + (g.conta ? ' · conta ' + esc(g.conta) : '') +
+      (g.partes ? '<br><small style="color:#666">' + esc(g.partes.slice(0, 90)) + '</small>' : '');
+  }
+
   // ---------- painel ----------
-  var linhas = [], fila = null, filaCX = null, preparando = false;
+  var linhas = [], fila = null, filaCX = null, preparando = false, ultimosCasos = [];
   var css = '#gdj_ov{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:13px Segoe UI,Arial,sans-serif;color:#222}' +
     '#gdj_box{background:#fff;border-radius:10px;width:1180px;max-width:97vw;height:92vh;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.4);overflow:hidden}' +
     '#gdj_head{padding:10px 16px;background:#0b5cad;color:#fff;display:flex;align-items:center;gap:10px}#gdj_head b{flex:1;font-size:15px}#gdj_head small{opacity:.8;font-weight:400}' +
@@ -274,7 +349,8 @@
     '<button class="gdj_btn sec" id="gdj_buscarTodas" title="Procura em todos os processos da secretaria da pasta aberta no SharePoint (RP PENSÃO, SEEDUC…), mesmo que você esteja dentro de um processo">🗂 Secretaria aberta</button>' +
     '<span class="gdj_sep"></span>' +
     '<button class="gdj_btn sec" id="gdj_identificar" disabled title="Lê as guias mães das linhas da tela para mostrar se cada uma é BB ou CAIXA">🏦 Identificar bancos</button>' +
-    '<button class="gdj_btn sec" id="gdj_subirBtn" title="Escolha os PDFs que você baixou do banco: cada um vai para a pasta certa, com o nome certo">📥 Subir guias baixadas</button></div>' +
+    '<button class="gdj_btn sec" id="gdj_subirBtn" title="Escolha os PDFs que você baixou do banco: cada um vai para a pasta certa, com o nome certo">📥 Subir guias baixadas</button>' +
+    '<button class="gdj_btn sec" id="gdj_conferir" title="Abre cada guia do ano nas pastas da última busca e confere se o processo, o nome e o valor escritos nela batem com a PD">✅ Conferir guias</button></div>' +
     // 2) filtrar
     '<div class="gdj_sec"><span class="rot">2 · Filtrar</span>' +
     '<span id="gdj_fsecW" style="display:none">Secretaria <select id="gdj_fsec"></select></span>' +
@@ -332,6 +408,7 @@
   $('gdj_subirBtn').onclick = function () { var b = $('gdj_upBox'); b.style.display = b.style.display === 'block' ? 'none' : 'block'; if (b.style.display === 'block') $('gdj_body').scrollTop = 0; };
   $('gdj_upFechar').onclick = function () { envios = []; $('gdj_upArea').innerHTML = ''; $('gdj_upBox').style.display = 'none'; };
   $('gdj_verEnv').onclick = function () { mostrarEnviadas(); };
+  $('gdj_conferir').onclick = function () { conferirGuias(); };
   $('gdj_drop').onclick = function () { $('gdj_arq').click(); };
   $('gdj_arq').onchange = function () { receberArquivos(this.files); this.value = ''; };
   ['dragover', 'dragenter'].forEach(function (ev) { $('gdj_drop').addEventListener(ev, function (e) { e.preventDefault(); this.classList.add('over'); }); });
@@ -372,7 +449,7 @@
     var base = pasta || cfg().base;
     $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = $('gdj_buscarTodas').disabled = true;
     $('gdj_lista').innerHTML = '<p style="padding:20px 0">Lendo as pastas…' + (todas ? ' (todas as secretarias: pode levar alguns minutos)' : '') + '</p>';
-    linhas = [];
+    linhas = []; ultimosCasos = [];
     try {
       var raiz = await api("web/GetFolderByServerRelativePath(decodedurl='" + encPath(base) + "')?$select=UniqueId");
       var filaP = [{ id: raiz.UniqueId, nome: base.split('/').pop(), sec: todas ? '' : (secDe(base + '/') || base.split('/').pop()) }], casos = [], lidas = 0;
@@ -396,6 +473,7 @@
       });
       // processo com pasta de ano que nao deu para ler: nao lista (evita mostrar PD que ja tem guia)
       casos = casos.filter(function (c) { return !c.anos.some(function (a) { return a.falhou; }); });
+      ultimosCasos = casos;
       casos.forEach(montarPendencias);
       linhas.sort(function (a, b) { return (b.comp.aaaa + b.comp.mm).localeCompare(a.comp.aaaa + a.comp.mm) || a.titulo.localeCompare(b.titulo); });
       preencheCompetencias();
@@ -415,11 +493,20 @@
   }
   var resumoBusca = '';
 
-  function montarPendencias(c) {
-    var procCaso = (RE_PROC.exec(c.nome) || [])[0] || '';
+  function procDoCaso(c) { return (RE_PROC.exec(c.nome) || [])[0] || ''; }
+  function maeDoCaso(c) {
+    var procCaso = procDoCaso(c);
     var maes = c.arqs.filter(function (a) { return /^guia\b/i.test(a.Name) && /\.pdf$/i.test(a.Name) && !/comprovante/i.test(a.Name); });
     maes.sort(function (x, y) { return (digitos(y.Name).indexOf(digitos(procCaso)) >= 0) - (digitos(x.Name).indexOf(digitos(procCaso)) >= 0); });
-    var mae = maes[0], todos = [], guias = {};
+    return maes[0] || null;
+  }
+  function pessoaDe(nome) {
+    var mp = RE_PROC.exec(nome);
+    return (mp ? nome.slice(0, mp.index) : nome.split(' - ')[0]).replace(/[\s\-–]+$/, '').trim();
+  }
+  function montarPendencias(c) {
+    var procCaso = procDoCaso(c);
+    var mae = maeDoCaso(c), todos = [], guias = {};
     c.anos.forEach(function (a) { (a.arqs || []).forEach(function (f) { todos.push({ f: f, ano: a }); }); });
     todos.forEach(function (x) { if (ehGuia(x.f.Name)) { var k = competencia(x.f.Name); if (k) guias[k.mm + k.aaaa] = 1; } });
     todos.forEach(function (x) {
@@ -427,8 +514,7 @@
       var k = competencia(x.f.Name);
       if (!k || guias[k.mm + k.aaaa]) return;
       var proc = procCaso || ((RE_PROC.exec(x.f.Name) || [])[0] || '');
-      var mp = RE_PROC.exec(x.f.Name);
-      var pessoa = (mp ? x.f.Name.slice(0, mp.index) : x.f.Name.split(' - ')[0]).replace(/[\s\-–]+$/, '').trim();
+      var pessoa = pessoaDe(x.f.Name);
       linhas.push({
         chave: x.f.UniqueId, titulo: pessoa, proc: proc, comp: k, valor: k.valor,
         pd: x.f.Name, guia: nomeGuia(x.f.Name), anoId: x.ano.UniqueId, anoUrl: x.ano.ServerRelativeUrl || '', caso: c, sec: c.sec || '',
@@ -572,6 +658,7 @@
     $('gdj_abrirCX').style.display = filaCX ? '' : 'none';
     if (filaCX) $('gdj_abrirCX').textContent = '🟦 Abrir CAIXA (' + cxFaltam + (cxFaltam === 1 ? ' guia' : ' guias') + ')';
     $('gdj_buscar').disabled = $('gdj_buscarAqui').disabled = $('gdj_buscarTodas').disabled = preparando;
+    $('gdj_conferir').disabled = preparando || conferindo;
     $('gdj_identificar').disabled = preparando || identificando || !linhas.some(function (l) { return l.maeId && !l.banco; });
   }
   // le as guias maes das linhas da tela para mostrar o banco antes de emitir
@@ -589,7 +676,7 @@
         if (minha !== rodadaBanco) return;
         try {
           var m = await lerMae(l.maeId);
-          l.banco = m.caixa ? 'CAIXA' : 'BB';
+          l.banco = m.caixa ? 'CAIXA' : 'BB'; l.maeProcs = m.procs || [];
           if (!l.idMae && !m.caixa) l.idMae = m.id;
           if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
           if (!m.caixa && !m.id) status(l, 'ID não encontrado na guia mãe – digite o ID (ou escolha o banco)', 'er');
@@ -712,6 +799,7 @@
     var l = d.k ? porChave(d.k) : null;
     if (d.gdj === 'status' && l) {
       if (d.gerada) l.gerada = true;
+      if (Array.isArray(d.idsNovos)) l.idsNovos = d.idsNovos.map(digitos).filter(function (x) { return x.length >= 15 && x.length <= 20; }).slice(0, 6);
       if (l.arqUrl || l.subindo) return; // a guia ja esta indo/foi para o SharePoint: nao apaga o "✔"
       status(l, String(d.msg || '').slice(0, 300), /^(ok|er|an|fi)$/.test(d.cls) ? d.cls : 'an');
     }
@@ -722,9 +810,163 @@
       l.gerada = true; l.subindo = true;
       status(l, 'Enviando ao SharePoint…', 'an');
       salvarGuia(l, u8).then(function () { l.subindo = false; },
-        function (e) { l.subindo = false; status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – use o 📎', 'er'); });
+        function (e) { l.subindo = false; status(l, 'Guia gerada, mas não subiu: ' + e.message + ' – confira e use o 📎', 'er'); });
     }
   });
+
+  // ---------- conferir guias ja salvas nas pastas ----------
+  var conferindo = false;
+  function arqUrl(a, nome) { return (a.ServerRelativeUrl || '') + '/' + nome; }
+  async function lixeira(fileId) {
+    var rd = await fetch(SITE + '/_api/contextinfo', { method: 'POST', headers: H, credentials: 'include' });
+    var dig = (await rd.json()).FormDigestValue;
+    var r = await fetch(SITE + "/_api/web/GetFileById('" + fileId + "')/recycle()", { method: 'POST', headers: { Accept: H.Accept, 'X-RequestDigest': dig }, credentials: 'include' });
+    if (!r.ok) throw new Error('lixeira ' + r.status);
+  }
+  async function conferirGuias() {
+    if (conferindo) return;
+    if (!ultimosCasos.length) { alert('Primeiro faça uma busca (🗂 Secretaria aberta, 📂 Só na pasta aberta ou 🔎 Buscar). A conferência olha as pastas dessa busca.'); return; }
+    var hoje = new Date(), anoMin = hoje.getFullYear() - (hoje.getMonth() === 0 ? 1 : 0);
+    // le de novo as pastas do ano (podem ter entrado guias depois da busca)
+    conferindo = true; atualizaBotoes();
+    var anosRel = [], nr = 0;
+    ultimosCasos.forEach(function (c) { c.anos.forEach(function (a) { if (+a.Name >= anoMin) anosRel.push(a); }); });
+    try {
+      await emParalelo(anosRel.slice(), 6, async function (a) {
+        try { a.arqs = await arquivosDe(a.UniqueId); } catch (e) {}
+        info('Atualizando as pastas: ' + (++nr) + ' de ' + anosRel.length + '…');
+      });
+    } catch (e) {}
+    conferindo = false; atualizaBotoes();
+    var guias = [], pds = [];
+    ultimosCasos.forEach(function (c) {
+      c.anos.forEach(function (a) {
+        (a.arqs || []).forEach(function (f) {
+          if (!/\.pdf$/i.test(f.Name)) return;
+          var k = competencia(f.Name);
+          if (ehPD(f.Name)) { if (k) pds.push({ f: f, a: a, c: c, k: k }); }
+          else if (ehGuia(f.Name) && !/comprovante/i.test(f.Name) && +a.Name >= anoMin) guias.push({ f: f, a: a, c: c, k: k });
+        });
+      });
+    });
+    if (!guias.length) { alert('Não achei guias de ' + anoMin + ' nas pastas da última busca.'); return; }
+    if (!confirm('Conferir ' + guias.length + ' guias de ' + anoMin + (anoMin < hoje.getFullYear() ? ' e ' + hoje.getFullYear() : '') + ' nas pastas da última busca?\n\nO painel abre cada PDF e confere se o processo, o nome e o valor escritos na guia batem com a pasta e com o nome do arquivo. Leva uns ' + Math.max(10, Math.round(guias.length / 8)) + ' segundos. Nada é alterado.')) return;
+    conferindo = true; atualizaBotoes();
+    var maeCache = {}, n = 0, porId = {};
+    async function maeProcsDoCaso(c) {
+      if (maeCache[c.id]) return maeCache[c.id];
+      var m = maeDoCaso(c), r = [];
+      if (m) { try { r = (await lerMae(m.UniqueId)).procs || []; } catch (e) {} }
+      return (maeCache[c.id] = r);
+    }
+    try {
+      await emParalelo(guias.slice(), 6, async function (x) {
+        try {
+          x.g = infoGuia(await textoPdf(await baixarArquivo(x.f.UniqueId)));
+          var ctx = { proc: procDoCaso(x.c), nomes: [x.c.nome, x.f.Name] };
+          x.okProc = procBate(x.g, ctx);
+          if (x.okProc === false) { ctx.maeProcs = await maeProcsDoCaso(x.c); x.okProc = procBate(x.g, ctx); }
+          x.okNome = nomeBate(pessoaDe(x.f.Name), x.g.partes);
+          x.okValor = x.g.valor && x.k ? digitos(x.g.valor) === digitos(x.k.valor) : null;
+          if (x.g.id) (porId[x.g.id] = porId[x.g.id] || []).push(x);
+        } catch (e) { x.erro = e.message; }
+        info('Conferindo as guias: ' + (++n) + ' de ' + guias.length + '…');
+      });
+    } catch (e) {}
+    // classifica
+    var probs = [];
+    guias.forEach(function (x) {
+      x.tipo = x.erro ? 'erro' : !x.g.legivel ? 'ilegivel' : x.okProc === false && x.okNome !== true ? 'outra' : x.okValor === false ? 'valor' : x.okProc === false ? 'proc' : '';
+      if (!x.tipo && x.g.id && porId[x.g.id].length > 1) x.tipo = 'dup';
+      if (x.tipo) probs.push(x);
+    });
+    // para guia trocada: acha a PD de quem ela e (processo + valor escritos na guia)
+    for (var i = 0; i < probs.length; i++) {
+      var x = probs[i]; if (x.tipo !== 'outra' && x.tipo !== 'valor') continue;
+      var cand = [];
+      for (var j = 0; j < pds.length; j++) {
+        var p = pds[j];
+        if (digitos(p.k.valor) !== digitos(x.g.valor)) continue;
+        var ctx2 = { proc: procDoCaso(p.c), nomes: [p.c.nome, p.f.Name] };
+        var b = procBate(x.g, ctx2);
+        if (b === false) { ctx2.maeProcs = await maeProcsDoCaso(p.c); b = procBate(x.g, ctx2); }
+        if (b) cand.push(p);
+      }
+      // mesmo mes do arquivo trocado primeiro
+      cand.sort(function (u, v) { return ((v.k.mm + v.k.aaaa) === (x.k ? x.k.mm + x.k.aaaa : '')) - ((u.k.mm + u.k.aaaa) === (x.k ? x.k.mm + x.k.aaaa : '')); });
+      x.destino = cand[0] || null; x.destinoDuvida = cand.length > 1 && x.k && cand[1].k.mm + cand[1].k.aaaa === cand[0].k.mm + cand[0].k.aaaa;
+    }
+    conferindo = false; atualizaBotoes();
+    mostrarConferencia(guias.length, probs, anoMin);
+  }
+  var NOMES_PROB = { outra: ['er', '⛔ Guia de outra pessoa/processo'], valor: ['er', '⛔ Valor da guia diferente do da PD'], proc: ['an', '⚠ Processo diferente (mesmo nome)'], dup: ['er', '⛔ Mesma guia (mesmo ID) em mais de uma pasta'], ilegivel: ['an', '⚠ Não deu para ler o PDF'], erro: ['an', '⚠ Não consegui abrir'] };
+  function mostrarConferencia(total, probs, anoMin) {
+    var graves = probs.filter(function (x) { return NOMES_PROB[x.tipo][0] === 'er'; }).length;
+    var moviveis = probs.filter(function (x) { return x.tipo === 'outra' && x.destino && !x.destinoDuvida; });
+    var h = '<h4><span>✅ Conferência das guias de ' + anoMin + '+ : ' + total + ' conferidas – ' +
+      (probs.length ? '<span class="gdj_er">' + graves + ' com erro</span>' + (probs.length - graves ? ', <span class="gdj_an">' + (probs.length - graves) + ' para olhar</span>' : '') : '<span class="gdj_ok">tudo certo ✔</span>') + '</span>' +
+      '<button class="gdj_btn sec" id="gdj_fecConf">Fechar</button></h4>';
+    if (probs.length) {
+      probs.sort(function (a, b) { return (NOMES_PROB[a.tipo][0] === 'er' ? 0 : 1) - (NOMES_PROB[b.tipo][0] === 'er' ? 0 : 1) || a.f.Name.localeCompare(b.f.Name); });
+      h += '<table id="gdj_up"><tr><th>Arquivo na pasta</th><th>Problema</th><th>O que está escrito na guia</th><th>De quem é</th></tr>';
+      probs.forEach(function (x, i) {
+        x.linhaConf = i;
+        var url = arqUrl(x.a, x.f.Name), np = NOMES_PROB[x.tipo];
+        h += '<tr data-c="' + i + '"><td><a href="' + esc(linkArquivo(url)) + '" target="_blank">📄 ' + esc(x.f.Name.slice(-95)) + '</a><br><a href="' + esc(linkPasta(x.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 abrir pasta</small></a></td>' +
+          '<td><span class="gdj_' + np[0] + '">' + np[1] + '</span>' + (x.tipo === 'valor' ? '<br><small>arquivo diz R$ ' + esc(x.k.valor) + '</small>' : '') + '</td>' +
+          '<td>' + (x.g ? resumoGuia(x.g) : esc(x.erro || '')) + '</td>' +
+          '<td class="dest">' + (x.destino ? '<b>' + esc(pessoaDe(x.destino.f.Name)) + '</b> ' + x.destino.k.mm + '/' + x.destino.k.aaaa + (x.destinoDuvida ? ' <span class="gdj_an">(confira o mês)</span>' : '') +
+            '<br><a href="' + esc(linkPasta(x.destino.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 pasta certa</small></a>' :
+            x.tipo === 'valor' ? '<small>Nenhuma PD com esse valor: a guia foi emitida com valor errado – não pague, emita de novo</small>' : x.tipo === 'outra' ? '<small>Não achei a PD dona desta guia nas pastas da busca</small>' : '') + '</td></tr>';
+      });
+      h += '</table>';
+      if (moviveis.length) h += '<p style="margin:0 0 6px"><button class="gdj_btn" id="gdj_corrigir">↪ Pôr as ' + moviveis.length + ' guias trocadas nas pastas certas</button> ' +
+        '<small style="color:#555">Cada guia vai para a pasta da PD dona dela, com o nome certo; o arquivo errado vai para a Lixeira do SharePoint (dá para restaurar). Só mexe onde a pasta certa ainda não tem guia daquele mês.</small></p>';
+    }
+    $('gdj_envBox').innerHTML = '<div class="gdj_caixa">' + h + '</div>';
+    $('gdj_fecConf').onclick = function () { $('gdj_envBox').innerHTML = ''; };
+    if ($('gdj_corrigir')) $('gdj_corrigir').onclick = function () { corrigirTrocadas(moviveis, this); };
+    $('gdj_body').scrollTop = 0;
+    info(probs.length ? 'Conferência: ' + graves + ' guia(s) com erro. Veja a lista no topo.' : 'Conferência: ' + total + ' guias, tudo certo.');
+  }
+  // move as guias trocadas para a PD certa. Vai em rodadas: quando uma sai da pasta errada,
+  // a vaga dela libera a proxima da "fila" (troca em cadeia).
+  async function corrigirTrocadas(lista, bt) {
+    if (!confirm('Pôr ' + lista.length + ' guia(s) nas pastas certas?\n\nCada guia é copiada para a pasta da PD dona dela, com o nome certo, e o arquivo errado vai para a Lixeira do SharePoint.')) return;
+    bt.disabled = true;
+    var feitas = 0, faltam = lista.slice(), progresso = true;
+    function vagaLivre(arqs, d) {
+      var alvo = nomeGuia(d.f.Name).toLowerCase();
+      return !arqs.some(function (f) {
+        if (f.Name.toLowerCase() === alvo) return true;
+        var k = ehGuia(f.Name) ? competencia(f.Name) : null;
+        return k && k.mm === d.k.mm && k.aaaa === d.k.aaaa && digitos(k.valor) === digitos(d.k.valor);
+      });
+    }
+    while (faltam.length && progresso) {
+      progresso = false;
+      for (var i = 0; i < faltam.length; i++) {
+        var x = faltam[i], d = x.destino;
+        try {
+          var arqs = await arquivosDe(d.a.UniqueId);
+          if (!vagaLivre(arqs, d)) continue;
+          var u8 = await baixarArquivo(x.f.UniqueId);
+          await subir(d.a.UniqueId, nomeGuia(d.f.Name), u8);
+          await lixeira(x.f.UniqueId);
+          x.movida = true; feitas++; progresso = true;
+          faltam.splice(i, 1); i--;
+          info('Guias postas no lugar certo: ' + feitas + ' de ' + lista.length + '…');
+        } catch (e) { x.erroMov = e.message; }
+      }
+    }
+    lista.forEach(function (x) {
+      var tr = $('gdj_envBox').querySelector('tr[data-c="' + x.linhaConf + '"]');
+      if (!tr) return;
+      tr.querySelector('td.dest').innerHTML += '<br>' + (x.movida ? '<span class="gdj_ok">✔ movida para a pasta certa</span>' : '<span class="gdj_er">não movida' + (x.erroMov ? ': ' + esc(x.erroMov) : ' – a pasta certa já tem guia desse mês') + '</span>');
+    });
+    bt.outerHTML = '<span class="gdj_ok">✔ ' + feitas + ' de ' + lista.length + ' guia(s) postas no lugar certo.</span>' + (feitas < lista.length ? ' <span class="gdj_an">As outras precisam ser vistas à mão.</span>' : '');
+    info('Correção: ' + feitas + ' de ' + lista.length + ' guia(s) postas no lugar certo. Faça a busca de novo para atualizar a lista.');
+  }
 
   // ---------- subir guias baixadas ----------
   function baixarLocal(nome, bytes) {
@@ -739,15 +981,20 @@
       var f = inp.files[0]; if (!f) return;
       var u8 = new Uint8Array(await f.arrayBuffer());
       if (!ehPdf(u8)) return alert('Esse arquivo não é um PDF.');
-      if (!confirm('Subir "' + f.name + '" como\n\n' + l.guia + '\n\nna pasta ' + l.comp.aaaa + ' do processo?')) return;
-      try { status(l, 'Enviando…', 'an'); await salvarGuia(l, u8); desenhar(); }
+      var cf = await conferirPdf(l, u8);
+      if (cf.prob.length) {
+        if (!confirm('⚠ ATENÇÃO: esta guia NÃO bate com a PD de ' + l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa + ':\n\n- ' + cf.prob.join('\n- ') +
+          '\n\nNa guia: processo ' + (cf.g.procTxt || '?') + ', R$ ' + (cf.g.valor || '?') + '\n\nSubir mesmo assim?')) return;
+      } else if (!confirm('Subir "' + f.name + '" como\n\n' + l.guia + '\n\nna pasta ' + l.comp.aaaa + ' do processo?\n\n✔ Conferido: processo e valor da guia batem com a PD.')) return;
+      try { status(l, 'Enviando…', 'an'); await salvarGuia(l, u8, { forcar: true }); desenhar(); }
       catch (e) { status(l, 'Erro: ' + e.message, 'er'); }
     };
     inp.click();
   }
 
-  // Cada PDF baixado do BB e ligado a PD pelo processo e pelo valor escritos na guia.
-  // Se o texto nao der para ler, usa a ordem em que as guias foram geradas.
+  // Cada PDF baixado e ligado a PD pelo que esta ESCRITO na guia (processo + valor, e o ID quando o BB mostrou).
+  // O nome do arquivo so desempata (ex.: mesmo processo e mesmo valor em meses diferentes).
+  // Nunca liga "pela ordem": guia que nao bate com nenhuma PD fica para a pessoa escolher.
   var envios = [];
   function normNome(n) { return String(n || '').replace(/\.pdf$/i, '').replace(/\s*\(\d+\)\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   async function receberArquivos(files) {
@@ -758,34 +1005,45 @@
     var pendentes = linhas.filter(function (l) { return l.stc !== 'ok'; });
     var usadas = {};
     envios = [];
+    $('gdj_upArea').innerHTML = '<p>Lendo os PDFs…</p>';
     for (var i = 0; i < files.length; i++) {
-      var u8 = new Uint8Array(await files[i].arrayBuffer());
-      var txt = '', dig = '';
-      try { txt = await textoPdf(u8); dig = digitos(txt); } catch (e) {}
-      var achou = null;
-      // 1) arquivo ja salvo com o nome certo (o BB copia o nome; o navegador pode acrescentar " (1)")
-      var nArq = normNome(files[i].name);
-      achou = pendentes.filter(function (l) { return !usadas[l.chave] && normNome(l.guia) === nArq; })[0] || null;
-      if (!achou && dig.length > 20) {
-        achou = pendentes.filter(function (l) { return !usadas[l.chave] && l.proc && dig.indexOf(digitos(l.proc)) >= 0 && dig.indexOf(digitos(l.valor)) >= 0; });
-        achou = achou.length === 1 ? achou[0] : (achou.filter(function (l) { return l.gerada; })[0] || achou[0] || null);
-      }
-      var pela = achou ? (normNome(files[i].name) === normNome(achou.guia) ? 'nome' : 'texto') : '';
-      if (!achou) {
-        var geradas = pendentes.filter(function (l) { return l.gerada && !usadas[l.chave]; });
-        if (geradas.length) { achou = geradas[0]; pela = 'ordem'; }
+      var u8 = new Uint8Array(await files[i].arrayBuffer()), g;
+      try { g = infoGuia(await textoPdf(u8)); } catch (e) { g = infoGuia(''); }
+      var nArq = normNome(files[i].name), achou = null, pela = '', aviso = '';
+      if (g.legivel) {
+        var cands = pendentes.filter(function (l) { return !usadas[l.chave] && digitos(l.valor) === digitos(g.valor); });
+        var ok = [];
+        for (var c = 0; c < cands.length; c++) {
+          var b = procBate(g, ctxDe(cands[c]));
+          if (b === false) { await procsDaMae(cands[c]); b = procBate(g, ctxDe(cands[c])); }
+          if (b) ok.push(cands[c]);
+        }
+        var porId = g.id ? ok.filter(function (l) { return (l.idsNovos || []).indexOf(g.id) >= 0; }) : [];
+        var porNome = ok.filter(function (l) { return normNome(l.guia) === nArq; });
+        if (porId.length) { achou = porId[0]; pela = 'ID'; }
+        else if (porNome.length) { achou = porNome[0]; pela = 'conteúdo'; }
+        else if (ok.length === 1) { achou = ok[0]; pela = 'conteúdo'; }
+        else if (ok.length > 1) {
+          ok.sort(function (x, y) { return (y.gerada - x.gerada) || (x.comp.aaaa + x.comp.mm).localeCompare(y.comp.aaaa + y.comp.mm); });
+          achou = ok[0]; pela = 'confira'; aviso = 'mesmo processo e valor em ' + ok.length + ' meses – confira o mês';
+        } else aviso = 'não bate com nenhuma PD da lista (processo ' + g.procTxt + ', R$ ' + g.valor + ')';
+      } else {
+        // PDF sem texto legivel: so pelo nome exato, e marcado para conferir
+        achou = pendentes.filter(function (l) { return !usadas[l.chave] && normNome(l.guia) === nArq; })[0] || null;
+        pela = achou ? 'confira' : ''; aviso = 'não deu para ler o PDF' + (achou ? ' – ligado só pelo nome do arquivo, confira' : ' – escolha a PD');
       }
       if (achou) usadas[achou.chave] = 1;
-      envios.push({ arq: files[i], u8: u8, l: achou, pela: pela, ok: ehPdf(u8) });
+      envios.push({ arq: files[i], u8: u8, l: achou, pela: pela, g: g, aviso: aviso, ok: ehPdf(u8) });
     }
     desenharEnvios(pendentes);
   }
   function desenharEnvios(pendentes) {
     var ops = '<option value="">— escolha a PD —</option>' + pendentes.map(function (l) { return '<option value="' + l.chave + '">' + esc(l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa + ' – R$ ' + l.valor) + '</option>'; }).join('');
-    var h = '<table id="gdj_up"><tr><th>Arquivo baixado</th><th>Vai para a PD</th><th></th></tr>';
+    var h = '<table id="gdj_up"><tr><th>Arquivo baixado</th><th>O que está escrito na guia</th><th>Vai para a PD</th><th></th></tr>';
     envios.forEach(function (e, i) {
-      h += '<tr><td>' + esc(e.arq.name) + (e.ok ? '' : ' <span class="gdj_er">(não é PDF)</span>') + '</td><td><select data-i="' + i + '">' + ops + '</select>' +
-        (e.pela === 'ordem' ? ' <span class="gdj_an" title="Não deu para ler o texto do PDF; foi pela ordem em que as guias foram geradas">confira</span>' : '') + '</td><td class="upst" data-i="' + i + '"></td></tr>';
+      h += '<tr><td>' + esc(e.arq.name) + (e.ok ? '' : ' <span class="gdj_er">(não é PDF)</span>') + '</td><td>' + resumoGuia(e.g) + '</td><td><select data-i="' + i + '">' + ops + '</select>' +
+        (e.pela === 'ID' || e.pela === 'conteúdo' ? ' <span class="gdj_ok" title="Processo e valor escritos na guia batem com a PD">✔ confere</span>' : '') +
+        (e.aviso ? '<br><span class="' + (e.l ? 'gdj_an' : 'gdj_er') + '">' + esc(e.aviso) + '</span>' : '') + '</td><td class="upst" data-i="' + i + '"></td></tr>';
     });
     h += '</table><label style="display:block;margin:0 0 8px"><input type="checkbox" id="gdj_copiaLocal" checked> Baixar também uma cópia de cada guia com o nome certo (… - Guia.pdf)</label><button class="gdj_btn" id="gdj_enviarUp">⬆ Enviar ' + envios.length + (envios.length === 1 ? ' guia' : ' guias') + ' ao SharePoint</button> <button class="gdj_btn sec" id="gdj_cancUp">Cancelar</button>';
     $('gdj_upArea').innerHTML = h;
@@ -805,6 +1063,16 @@
       if (vistos[e.l.chave]) { alert('Duas guias estão indo para a mesma PD (' + e.l.titulo + '). Corrija antes de enviar.'); return; }
       vistos[e.l.chave] = 1;
     }
+    // escolhida a mao (ou duvidosa) e o conteudo nao bate: mostra e pede confirmacao
+    var duvidas = [];
+    for (var k = 0; k < envios.length; k++) {
+      var y = envios[k]; if (!y.l || !y.ok) continue;
+      if (y.g.legivel && procBate(y.g, ctxDe(y.l)) === false) await procsDaMae(y.l);
+      y.prob = problemasGuia(y.l, y.g);
+      if (y.prob.length) duvidas.push('• ' + y.arq.name + ' → ' + y.l.titulo + ' ' + y.l.comp.mm + '/' + y.l.comp.aaaa + ':\n   ' + y.prob.join('; '));
+    }
+    if (duvidas.length && !confirm('⚠ ATENÇÃO: ' + duvidas.length + ' guia(s) NÃO batem com a PD escolhida:\n\n' + duvidas.join('\n') +
+      '\n\nOK = enviar mesmo assim    Cancelar = voltar e corrigir')) return;
     $('gdj_enviarUp').disabled = true;
     var copia = $('gdj_copiaLocal') && $('gdj_copiaLocal').checked;
     for (var j = 0; j < envios.length; j++) {
@@ -812,7 +1080,7 @@
       if (!x.l || !x.ok) { td.innerHTML = '<span class="gdj_an">pulado</span>'; continue; }
       td.innerHTML = 'enviando…';
       try {
-        await salvarGuia(x.l, x.u8);
+        await salvarGuia(x.l, x.u8, { forcar: true });
         if (copia) baixarLocal(x.l.guia, x.u8);
         td.innerHTML = '<span class="gdj_ok">✔ <a href="' + esc(linkArquivo(x.l.arqUrl)) + '" target="_blank">' + esc(x.l.guia.slice(-40)) + '</a> – <a href="' + esc(linkPasta(x.l.pastaUrl)) + '" target="_blank">📂 abrir pasta</a></span>';
       } catch (err) { td.innerHTML = '<span class="gdj_er">' + esc(err.message) + '</span>'; }
