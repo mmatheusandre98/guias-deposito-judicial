@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.0.0';
+  var VERSAO = '3.0.1';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -878,11 +878,19 @@
     guias.forEach(function (x) {
       x.tipo = x.erro ? 'erro' : !x.g.legivel ? 'ilegivel' : x.okProc === false && x.okNome !== true ? 'outra' : x.okValor === false ? 'valor' : x.okProc === false ? 'proc' : '';
       if (!x.tipo && x.g.id && porId[x.g.id].length > 1) x.tipo = 'dup';
+    });
+    guias.forEach(function (x) {
+      // guia certa que tem uma copia perdida na pasta de outra pessoa: a certa esta ok
+      if (x.tipo === 'dup' && porId[x.g.id].every(function (y) { return y === x || y.tipo === 'outra'; })) x.tipo = '';
+    });
+    guias.forEach(function (x) {
+      // copia perdida de uma guia que ja esta certa na pasta da dona: basta tirar a copia
+      if (x.tipo === 'outra' && x.g.id) x.copiaDe = porId[x.g.id].filter(function (y) { return y !== x && !y.tipo; })[0] || null;
       if (x.tipo) probs.push(x);
     });
     // para guia trocada: acha a PD de quem ela e (processo + valor escritos na guia)
     for (var i = 0; i < probs.length; i++) {
-      var x = probs[i]; if (x.tipo !== 'outra' && x.tipo !== 'valor') continue;
+      var x = probs[i]; if ((x.tipo !== 'outra' && x.tipo !== 'valor') || x.copiaDe) continue;
       var cand = [];
       for (var j = 0; j < pds.length; j++) {
         var p = pds[j];
@@ -899,13 +907,18 @@
     conferindo = false; atualizaBotoes();
     mostrarConferencia(guias.length, probs, anoMin);
   }
-  var NOMES_PROB = { outra: ['er', '⛔ Guia de outra pessoa/processo'], valor: ['er', '⛔ Valor da guia diferente do da PD'], proc: ['an', '⚠ Processo diferente (mesmo nome)'], dup: ['er', '⛔ Mesma guia (mesmo ID) em mais de uma pasta'], ilegivel: ['an', '⚠ Não deu para ler o PDF'], erro: ['an', '⚠ Não consegui abrir'] };
-  function mostrarConferencia(total, probs, anoMin) {
+  var NOMES_PROB = { outra: ['er', '⛔ Guia de outra pessoa/processo'], valor: ['er', '⛔ Valor da guia diferente do da PD'], proc: ['an', '⚠ Processo diferente (mesmo nome)'], dup: ['an', '⚠ Mesma guia (mesmo ID) em mais de uma pasta'], ilegivel: ['', 'não conferida'], erro: ['an', '⚠ Não consegui abrir'] };
+  function mostrarConferencia(total, todos, anoMin) {
+    // PDF que e imagem (escaneado) ou GRU federal: nao da para conferir; vai num resumo a parte
+    var ileg = todos.filter(function (x) { return x.tipo === 'ilegivel'; });
+    var probs = todos.filter(function (x) { return x.tipo !== 'ilegivel'; });
     var graves = probs.filter(function (x) { return NOMES_PROB[x.tipo][0] === 'er'; }).length;
-    var moviveis = probs.filter(function (x) { return x.tipo === 'outra' && x.destino && !x.destinoDuvida; });
-    var h = '<h4><span>✅ Conferência das guias de ' + anoMin + '+ : ' + total + ' conferidas – ' +
-      (probs.length ? '<span class="gdj_er">' + graves + ' com erro</span>' + (probs.length - graves ? ', <span class="gdj_an">' + (probs.length - graves) + ' para olhar</span>' : '') : '<span class="gdj_ok">tudo certo ✔</span>') + '</span>' +
+    var moviveis = probs.filter(function (x) { return x.tipo === 'outra' && (x.copiaDe || (x.destino && !x.destinoDuvida)); });
+    var h = '<h4><span>✅ Conferência das guias de ' + anoMin + '+ : ' + (total - ileg.length) + ' conferidas – ' +
+      (probs.length ? (graves ? '<span class="gdj_er">' + graves + ' com erro</span>' : '<span class="gdj_ok">nenhum erro</span>') + (probs.length - graves ? ', <span class="gdj_an">' + (probs.length - graves) + ' para olhar</span>' : '') : '<span class="gdj_ok">tudo certo ✔</span>') + '</span>' +
       '<button class="gdj_btn sec" id="gdj_fecConf">Fechar</button></h4>';
+    if (ileg.length) h += '<details style="margin:0 0 8px"><summary style="cursor:pointer;color:#555">' + ileg.length + ' guia(s) não puderam ser conferidas (PDF escaneado/imagem ou GRU da Justiça Federal) – clique para ver</summary><ul style="margin:4px 0">' +
+      ileg.map(function (x) { return '<li><a href="' + esc(linkArquivo(arqUrl(x.a, x.f.Name))) + '" target="_blank">' + esc(x.f.Name.slice(-90)) + '</a></li>'; }).join('') + '</ul></details>';
     if (probs.length) {
       probs.sort(function (a, b) { return (NOMES_PROB[a.tipo][0] === 'er' ? 0 : 1) - (NOMES_PROB[b.tipo][0] === 'er' ? 0 : 1) || a.f.Name.localeCompare(b.f.Name); });
       h += '<table id="gdj_up"><tr><th>Arquivo na pasta</th><th>Problema</th><th>O que está escrito na guia</th><th>De quem é</th></tr>';
@@ -915,24 +928,25 @@
         h += '<tr data-c="' + i + '"><td><a href="' + esc(linkArquivo(url)) + '" target="_blank">📄 ' + esc(x.f.Name.slice(-95)) + '</a><br><a href="' + esc(linkPasta(x.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 abrir pasta</small></a></td>' +
           '<td><span class="gdj_' + np[0] + '">' + np[1] + '</span>' + (x.tipo === 'valor' ? '<br><small>arquivo diz R$ ' + esc(x.k.valor) + '</small>' : '') + '</td>' +
           '<td>' + (x.g ? resumoGuia(x.g) : esc(x.erro || '')) + '</td>' +
-          '<td class="dest">' + (x.destino ? '<b>' + esc(pessoaDe(x.destino.f.Name)) + '</b> ' + x.destino.k.mm + '/' + x.destino.k.aaaa + (x.destinoDuvida ? ' <span class="gdj_an">(confira o mês)</span>' : '') +
+          '<td class="dest">' + (x.copiaDe ? '<small>É uma <b>cópia</b>: a guia certa já está na pasta de <b>' + esc(pessoaDe(x.copiaDe.f.Name)) + '</b>. Esta cópia pode ir para a Lixeira.</small>' : x.destino ? '<b>' + esc(pessoaDe(x.destino.f.Name)) + '</b> ' + x.destino.k.mm + '/' + x.destino.k.aaaa + (x.destinoDuvida ? ' <span class="gdj_an">(confira o mês)</span>' : '') +
             '<br><a href="' + esc(linkPasta(x.destino.a.ServerRelativeUrl)) + '" target="_blank"><small>📂 pasta certa</small></a>' :
             x.tipo === 'valor' ? '<small>Nenhuma PD com esse valor: a guia foi emitida com valor errado – não pague, emita de novo</small>' : x.tipo === 'outra' ? '<small>Não achei a PD dona desta guia nas pastas da busca</small>' : '') + '</td></tr>';
       });
       h += '</table>';
-      if (moviveis.length) h += '<p style="margin:0 0 6px"><button class="gdj_btn" id="gdj_corrigir">↪ Pôr as ' + moviveis.length + ' guias trocadas nas pastas certas</button> ' +
-        '<small style="color:#555">Cada guia vai para a pasta da PD dona dela, com o nome certo; o arquivo errado vai para a Lixeira do SharePoint (dá para restaurar). Só mexe onde a pasta certa ainda não tem guia daquele mês.</small></p>';
+      if (moviveis.length) h += '<p style="margin:0 0 6px"><button class="gdj_btn" id="gdj_corrigir">↪ Corrigir as ' + moviveis.length + ' guias trocadas</button> ' +
+        '<small style="color:#555">Cada guia vai para a pasta da PD dona dela, com o nome certo (cópia de guia que já está no lugar certo só sai); o arquivo errado vai para a Lixeira do SharePoint (dá para restaurar). Só mexe onde a pasta certa ainda não tem guia daquele mês.</small></p>';
     }
     $('gdj_envBox').innerHTML = '<div class="gdj_caixa">' + h + '</div>';
     $('gdj_fecConf').onclick = function () { $('gdj_envBox').innerHTML = ''; };
     if ($('gdj_corrigir')) $('gdj_corrigir').onclick = function () { corrigirTrocadas(moviveis, this); };
     $('gdj_body').scrollTop = 0;
-    info(probs.length ? 'Conferência: ' + graves + ' guia(s) com erro. Veja a lista no topo.' : 'Conferência: ' + total + ' guias, tudo certo.');
+    info(graves ? 'Conferência: ' + graves + ' guia(s) com erro. Veja a lista no topo.' : 'Conferência: nenhum erro' + (probs.length ? ' (' + probs.length + ' para olhar).' : '.'));
   }
   // move as guias trocadas para a PD certa. Vai em rodadas: quando uma sai da pasta errada,
   // a vaga dela libera a proxima da "fila" (troca em cadeia).
   async function corrigirTrocadas(lista, bt) {
-    if (!confirm('Pôr ' + lista.length + ' guia(s) nas pastas certas?\n\nCada guia é copiada para a pasta da PD dona dela, com o nome certo, e o arquivo errado vai para a Lixeira do SharePoint.')) return;
+    if (!confirm('Corrigir ' + lista.length + ' guia(s) trocada(s)?\n\nCada guia é copiada para a pasta da PD dona dela, com o nome certo, e o arquivo errado vai para a Lixeira do SharePoint (dá para restaurar).' +
+      (lista.some(function (x) { return x.copiaDe; }) ? '\nCópias de guias que já estão no lugar certo só vão para a Lixeira.' : ''))) return;
     bt.disabled = true;
     var feitas = 0, faltam = lista.slice(), progresso = true;
     function vagaLivre(arqs, d) {
@@ -948,6 +962,11 @@
       for (var i = 0; i < faltam.length; i++) {
         var x = faltam[i], d = x.destino;
         try {
+          if (x.copiaDe) {
+            await lixeira(x.f.UniqueId);
+            x.movida = true; feitas++; progresso = true; faltam.splice(i, 1); i--;
+            continue;
+          }
           var arqs = await arquivosDe(d.a.UniqueId);
           if (!vagaLivre(arqs, d)) continue;
           var u8 = await baixarArquivo(x.f.UniqueId);
@@ -962,9 +981,9 @@
     lista.forEach(function (x) {
       var tr = $('gdj_envBox').querySelector('tr[data-c="' + x.linhaConf + '"]');
       if (!tr) return;
-      tr.querySelector('td.dest').innerHTML += '<br>' + (x.movida ? '<span class="gdj_ok">✔ movida para a pasta certa</span>' : '<span class="gdj_er">não movida' + (x.erroMov ? ': ' + esc(x.erroMov) : ' – a pasta certa já tem guia desse mês') + '</span>');
+      tr.querySelector('td.dest').innerHTML += '<br>' + (x.movida ? '<span class="gdj_ok">✔ ' + (x.copiaDe ? 'cópia foi para a Lixeira' : 'movida para a pasta certa') + '</span>' : '<span class="gdj_er">não movida' + (x.erroMov ? ': ' + esc(x.erroMov) : ' – a pasta certa já tem guia desse mês') + '</span>');
     });
-    bt.outerHTML = '<span class="gdj_ok">✔ ' + feitas + ' de ' + lista.length + ' guia(s) postas no lugar certo.</span>' + (feitas < lista.length ? ' <span class="gdj_an">As outras precisam ser vistas à mão.</span>' : '');
+    bt.outerHTML = '<span class="gdj_ok">✔ ' + feitas + ' de ' + lista.length + ' guia(s) corrigidas.</span>' + (feitas < lista.length ? ' <span class="gdj_an">As outras precisam ser vistas à mão.</span>' : '');
     info('Correção: ' + feitas + ' de ' + lista.length + ' guia(s) postas no lugar certo. Faça a busca de novo para atualizar a lista.');
   }
 
