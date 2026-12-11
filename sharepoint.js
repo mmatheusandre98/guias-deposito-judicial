@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.12.0';
+  var VERSAO = '3.13.0';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -55,8 +55,139 @@
     partes.forEach(function (c) { out.set(c, p); p += c.length; });
     return out;
   }
+  // ---------- OCR de PDF "impresso" (ex.: guia mae da CAIXA salva pelo "Microsoft Print to PDF") ----------
+  // O texto vira desenho: cada letra e um contorno. O OCR compara cada contorno com modelos das letras/numeros.
+  // OCR de PDF "impresso" (texto virou desenho vetorial, ex.: Microsoft Print to PDF)
+  function ocrCriar(TEMPL) {
+    var GW = 12, GH = 16;
+    // conteudo: textos dos content streams ja descompactados, na ordem
+    function glifos(conteudos) {
+      var res = [], pilha = [], ctm = [1, 0, 0, 1, 0, 0], nums = [], path = [], cur = null;
+      function tr(x, y) { return [ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]]; }
+      conteudos.forEach(function (txt) {
+        var re = /-?\d*\.?\d+(?:[eE][-+]?\d+)?|[A-Za-z*'"]+|\[|\]|<<|>>|\(|\)|\/[^\s\/\[\]()<>]+/g, m;
+        while ((m = re.exec(txt))) {
+          var t = m[0];
+          if (/^-?\d*\.?\d+/.test(t)) { nums.push(parseFloat(t)); continue; }
+          if (t === 'q') pilha.push(ctm.slice());
+          else if (t === 'Q') ctm = pilha.pop() || [1, 0, 0, 1, 0, 0];
+          else if (t === 'cm' && nums.length >= 6) {
+            var n = nums.slice(-6), A = ctm;
+            ctm = [n[0] * A[0] + n[1] * A[2], n[0] * A[1] + n[1] * A[3], n[2] * A[0] + n[3] * A[2], n[2] * A[1] + n[3] * A[3], n[4] * A[0] + n[5] * A[2] + A[4], n[4] * A[1] + n[5] * A[3] + A[5]];
+          }
+          else if (t === 'm' && nums.length >= 2) { cur = [['m', [tr(nums[nums.length - 2], nums[nums.length - 1])]]]; path.push(cur); }
+          else if (t === 'l' && cur && nums.length >= 2) cur.push(['l', [tr(nums[nums.length - 2], nums[nums.length - 1])]]);
+          else if ((t === 'c' || t === 'v' || t === 'y') && cur) {
+            var k = t === 'c' ? 6 : 4, p = nums.slice(-k), ult = cur[cur.length - 1][1]; ult = ult[ult.length - 1];
+            if (t === 'c') cur.push(['c', [tr(p[0], p[1]), tr(p[2], p[3]), tr(p[4], p[5])]]);
+            else if (t === 'v') cur.push(['c', [ult, tr(p[0], p[1]), tr(p[2], p[3])]]);
+            else cur.push(['c', [tr(p[0], p[1]), tr(p[2], p[3]), tr(p[2], p[3])]]);
+          }
+          else if (t === 're' && nums.length >= 4) {
+            var r = nums.slice(-4);
+            path.push([['m', [tr(r[0], r[1])]], ['l', [tr(r[0] + r[2], r[1])]], ['l', [tr(r[0] + r[2], r[1] + r[3])]], ['l', [tr(r[0], r[1] + r[3])]]]); cur = null;
+          }
+          else if (t === 'f' || t === 'F' || t === 'f*' || t === 'B' || t === 'B*' || t === 'b' || t === 'b*') {
+            if (path.length) {
+              var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+              path.forEach(function (sp) { sp.forEach(function (op) { op[1].forEach(function (pt) { if (pt[0] < x0) x0 = pt[0]; if (pt[0] > x1) x1 = pt[0]; if (pt[1] < y0) y0 = pt[1]; if (pt[1] > y1) y1 = pt[1]; }); }); });
+              if (x1 - x0 < 14 && y1 - y0 < 14 && x1 - x0 > 0.05 && y1 - y0 > 0.05) res.push({ bb: [x0, y0, x1, y1], path: path });
+            }
+            path = []; cur = null;
+          }
+          else if (t === 'n' || t === 'S' || t === 's') { path = []; cur = null; }
+          if (!/^-?\d/.test(t)) nums = [];
+        }
+      });
+      return res;
+    }
+    // rasteriza o glifo numa grade 12x16 (regra nonzero, 4x4 amostras por pixel)
+    function rasterizar(g) {
+      var x0 = g.bb[0], y0 = g.bb[1], w = Math.max(g.bb[2] - x0, 0.01), h = Math.max(g.bb[3] - y0, 0.01), ed = [];
+      g.path.forEach(function (sp) {
+        var pts = [];
+        sp.forEach(function (op) {
+          if (op[0] !== 'c') { pts.push(op[1][0]); return; }
+          var a = pts[pts.length - 1] || op[1][0], b = op[1][0], c = op[1][1], d = op[1][2];
+          for (var s = 1; s <= 8; s++) {
+            var u = s / 8, v = 1 - u;
+            pts.push([v * v * v * a[0] + 3 * v * v * u * b[0] + 3 * v * u * u * c[0] + u * u * u * d[0], v * v * v * a[1] + 3 * v * v * u * b[1] + 3 * v * u * u * c[1] + u * u * u * d[1]]);
+          }
+        });
+        for (var i = 0; i < pts.length; i++) {
+          var p = pts[i], q = pts[(i + 1) % pts.length];
+          // y da grade cresce para baixo (topo do glifo = linha 0)
+          ed.push([(p[0] - x0) / w * GW, (y0 + h - p[1]) / h * GH, (q[0] - x0) / w * GW, (y0 + h - q[1]) / h * GH]);
+        }
+      });
+      var bits = new Array(GW * GH);
+      for (var py = 0; py < GH; py++) for (var px = 0; px < GW; px++) {
+        var cob = 0;
+        for (var sy = 0; sy < 4; sy++) for (var sx = 0; sx < 4; sx++) {
+          var X = px + (sx + 0.5) / 4, Y = py + (sy + 0.5) / 4, wn = 0;
+          for (var e = 0; e < ed.length; e++) {
+            var E = ed[e];
+            if (E[1] <= Y) { if (E[3] > Y && (E[2] - E[0]) * (Y - E[1]) - (X - E[0]) * (E[3] - E[1]) > 0) wn++; }
+            else if (E[3] <= Y && (E[2] - E[0]) * (Y - E[1]) - (X - E[0]) * (E[3] - E[1]) < 0) wn--;
+          }
+          if (wn !== 0) cob++;
+        }
+        bits[py * GW + px] = cob >= 7 ? 1 : 0;
+      }
+      return bits;
+    }
+    var tpl = null;
+    function prepTpl() {
+      if (tpl) return tpl;
+      tpl = TEMPL.map(function (t) {
+        var b = [], h = t[2];
+        for (var i = 0; i < h.length; i++) { var v = parseInt(h[i], 16); b.push(v >> 3 & 1, v >> 2 & 1, v >> 1 & 1, v & 1); }
+        return { c: t[0], asp: t[1], bits: b.slice(0, GW * GH) };
+      });
+      return tpl;
+    }
+    function classificar(g) {
+      var bits = rasterizar(g), asp = (g.bb[2] - g.bb[0]) / Math.max(g.bb[3] - g.bb[1], 0.01), melhor = null, md = 1e9;
+      prepTpl().forEach(function (t) {
+        var d = 0; for (var i = 0; i < bits.length; i++) if (bits[i] !== t.bits[i]) d++;
+        d += 40 * Math.abs(Math.log((asp + 0.05) / (t.asp + 0.05)));
+        if (d < md) { md = d; melhor = t.c; }
+      });
+      return { c: melhor, d: md, bits: bits, asp: asp };
+    }
+    // texto em linhas (de cima para baixo), com espacos pelas distancias
+    function texto(conteudos) {
+      var gs = glifos(conteudos);
+      if (gs.length < 20) return '';
+      gs.forEach(function (g) { g.cls = classificar(g); g.h = g.bb[3] - g.bb[1]; });
+      var hs = gs.map(function (g) { return g.h; }).sort(function (a, b) { return a - b; }), hMed = hs[Math.floor(hs.length / 2)] || 5;
+      gs.sort(function (a, b) { return b.bb[1] - a.bb[1]; });
+      var linhas = [];
+      gs.forEach(function (g) {
+        var base = g.bb[1], L = linhas.filter(function (l) { return Math.abs(l.base - base) < hMed * 0.45; })[0];
+        if (L) L.gs.push(g); else linhas.push({ base: base, gs: [g] });
+      });
+      linhas.sort(function (a, b) { return b.base - a.base; });
+      return linhas.map(function (L) {
+        L.gs.sort(function (a, b) { return a.bb[0] - b.bb[0]; });
+        var s = '', ant = null;
+        L.gs.forEach(function (g) {
+          if (ant && g.bb[0] - ant.bb[2] > Math.max(hMed, ant.h) * 0.45) s += ' ';
+          s += g.cls.c; ant = g;
+        });
+        // em palavra MAIUSCULA, "l" e "I" (o OCR confunde)
+        return s.replace(/[A-Za-z]+/g, function (w) { return /[A-Z].*[A-Z]/.test(w) && !/[a-km-z]/.test(w) ? w.replace(/l/g, 'I') : w; });
+      }).join('\n');
+    }
+    return { glifos: glifos, rasterizar: rasterizar, classificar: classificar, texto: texto };
+  }
+
+  var TEMPL_OCR = [["C",0.898,"0f83fe706603c00c00c00c00c00c00c0060360378e3fc0f8"],["C",0.841,"0f03fc70e606e03c00c00c00c00c00c02c0360730e3fc0f8"],["C",0.903,"0f81fc306603e02c00c00c00c00c00c00e006037063fe1f8"],["C",0.914,"0f83fc306602400c00c00c00c00c00c00c036037063fc1f8"],["C",0.891,"0f83fc70e607e00c00c00c00c00c00c00e0260770e1fc0f8"],["A",0.965,"0600700f00f009019819810830c3fc3fc606606606c03c03"],["A",0.98,"0600700f00f009019819819830c30c3fc7fe606606c03c03"],["A",0.979,"0600e00f00b019019819811830c3fc3fc7fe606406c03c03"],["A",1,"0600f00f00f019819819819830c30c3fc606606606c03c03"],["A",0.95,"0600e00f00b01b019819811830c3fc3fc60e606606c07c03"],["I",0.138,"ffffffffffffffffffffffffffffffffffffffffffffffff"],["X",0.912,"60660630c30c1980f00f00600f00f019819c30c706606c03"],["X",0.913,"60770630c38c1980d80f00600f00f019818c30c706606c03"],["E",0.79,"ffffffc00c00c00c00e00ffeffec00c00c00c00c00ffffff"],["E",0.756,"ffffffc00c00c00c00ffeffeffec00c00c00c00c00ffffff"],["O",0.949,"1f83fc70e606c03c03c03c03c03c03c03c0360670e3fc1f0"],["O",0.952,"1f03f870c606c02c03c03c03c03c03c03c0260670c3f80f0"],["N",0.825,"e03e03f03f03d83cc3cc3c63c63c33c33c1bc1fc0fc07c07"],["N",0.788,"c03e03f03f03d83dc3cc3ce3c73c33c3bc1bc0fc0fc07c03"],["N",0.805,"e03e03f03f83f83dc3cc3ce3c73c33c3bc1fc1fc0fc07c07"],["N",0.822,"e03f03f03d83d83cc3cc3c63c63c33c1bc1bc0fc0fc07c07"],["M",0.965,"c03e07e07e07f0ff0fd0bd9bd9bd9bc93cf3cf3c63c63c63"],["M",1,"e03e07e07f07f07f0fd0fd8bd9bc9bcd3cd3c73c73c63c63"],["M",0.998,"c03e07e07e07e07f0ff0bd0bd9bd93c93cb3cf3ce3c63c63"],["F",0.72,"ffffffc00c00c00c00c00ffefffffec00c00c00c00c00c00"],["F",0.703,"ffffffe00e00e00e00e00ffeffce00e00e00e00e00e00e00"],["F",0.686,"ffffffe00e00e00e00e00e00ffffffe00e00e00e00e00e00"],["F",0.666,"ffffffc00c00c00c00e00ffeffec00c00c00c00c00c00c00"],["F",0.686,"ffffffc00c00c00c00c00c00ffffffc00c00c00c00c00c00"],["D",0.877,"ff0ffcc0ec06c07c03c03c03c03c03c03c06c0ec1cff8ff0"],["D",0.877,"ff0ff8c1cc0ec06c03c03c03c03c03c03c03c06c0effcff8"],["D",0.83,"ff8ffcc0ec06c07c03c03c03c03c03c03c07c06c0effcff8"],["D",0.829,"ff0ff8c0ec06c03c03c03c03c03c03c03c07c06c1cff8ff0"],["R",0.877,"ff8ffcc06c07c07c06c06ffeffcc38c18c1cc0cc0ec06c07"],["R",0.854,"ff8ffcc0ec06c06c06c06c0effcff0c18c18c0cc0ec06c03"],["R",0.881,"ff8ffcc0cc06c06c06c0cff8ff0c70c38c18c0cc0ec06c07"],["R",0.849,"ff8ffec06c07c07c07c06ffeffcff0c18c1cc0cc0ec06c03"],["R",0.875,"ff8ffcc0ec06c06c06c06ffeffcff0c18c18c0cc0ec06c07"],["L",0.632,"c00c00c00c00c00c00c00c00c00c00c00c00c00c00ffffff"],["L",0.652,"e00e00e00e00e00e00e00e00e00e00e00e00e00e00ffffff"],["1",0.62,"0e03e0760c60060060060060060060060060060060ffffff"],["1",0.38,"00f01f0ff7fffdfe1f01f01f01f01f01f01f01f01f01f01f"],["1",0.359,"00700f07f1fffcfc0f00f00f00f00f00f00f00f00f00f00f"],["1",0.631,"0f01f0770670070070070070070070070070070070ffffff"],["1",0.382,"00701f0ff7fff8fc0f00f00f00f00f00f00f00f00f00f00f"],["0",0.67,"1f83fc70ee06e07c07c03c03c03c03c07e0760670e3fc1f8"],["0",0.627,"0f03fc70e607607e03e03e03e03e03e07e0760770e3fc0f8"],["0",0.653,"1f03fc70e606e07e07e07e07e07e07e07e0760670e3fc1f0"],["0",0.643,"1f83fc706607e07e03c03c03c03c03e03e076077063fc1f8"],["0",0.628,"1f03fc60ee06e07c07c07c07c07c07e07e0660670e3fc1f0"],["4",0.729,"01c03c03c06c0ec0cc18c30c70c60ce1cfff01c00c00c00c"],["4",0.691,"01c01c03c07c0dc0dc19c31c61c61cffffff01c01c01c01c"],["4",0.719,"01c03c03c07c0ec0cc18c38c30c60ce1cffffff00c00c00c"],["4",0.666,"00c01c03c07c0ec0cc18c30c70c60cffffff01c00c00c00c"],["4",0.692,"01c01c03c07c0fc0dc19c39c71c61ce1cfff01c01c01c01c"],["-",3,"ffffffffffffffffffffffffffffffffffffffffffffffff"],["-",2.429,"ffffffffffffffffffffffffffffffffffffffffffffffff"],["e",0.822,"1f83fc78e706e07e03e03ffffffe00e00e0260778e3fe1f8"],["e",1.097,"07006006006046276effffff1f80f01f01f819839c38c108"],["e",0.875,"0f01f83fc70ee06c07fffffffffc00c00e0760e79e3fc1f8"],["e",0.854,"1f83fc70e606c07c03ffffffc00c00c00e0060670e3fc1f8"],["e",0.877,"1f83fc70e606e07e07fffffffffe00e00e0070631e1fc0f8"],["d",0.594,"0030030030033f37ff607e07c03c03c03c07e0760f7ff3f3"],["d",0.622,"0070070070071f771f607e07e07e07e07e07e077073fb1e3"],["d",0.628,"0030030030031f33ff70f607e03e03e03e036077073ff0f3"],["d",0.595,"0070070070071e77ff60fe07c07c07c07c07e07e0f79b3f3"],["d",0.605,"0030030030031f370f607e07e07e03e03e07e076077ff1f3"],["/",0.351,"00700e00e01c01c0380780700f00e01e01c03c0780780f00"],["/",0.369,"00f00e01e01c0380380700700e01e01c0380380700700e00"],["/",0.388,"00f00e01e01c03c0380780f00f01e01c03c0380780700f00"],["/",0.374,"00700e00e01c03c0380700700e00e01c03c0380780700e00"],["B",0.794,"ff8ffcc0ec06c06c0effcff8ffec07c03c03c03c07ffeffc"],["B",0.775,"ff8ffcc0ec06c06c06c0cff8ffec07c07c03c03c07ffeff8"],["n",0.776,"c7cdfefcff07e07e07c07c07c07c07c07c07c07c07c07c07"],["n",0.778,"c7ccfed07e07e03e03e03e03e03e03e03e03e03e03e03e03"],["n",0.776,"efeffef07e07e07e07e07e07e07e07e07e07e07e07e07e07"],["n",0.778,"cfcdfef0ff07e03e03c03c03c03c03c03c03c03c03c03c03"],["n",0.775,"cf8dfeffef0fe07e07e07e07e07e07e07e07e07e07e07e07"],["i",0.36,"07f0ff1f01f0ffffff1f01f01f01f01f01f01f01f01f01f0"],["i",0.102,"ffffff000000ffffffffffffffffffffffffffffffffffff"],["i",0.36,"07f0fd0f00f0ffffff0f00f00f00f00f00f00f00f00f00f0"],["i",0.143,"ffffff000000ffffffffffffffffffffffffffffffffffff"],["c",0.751,"0f83fe78e707e03e00c00c00c00e00e00e0370778e3fc0f8"],["c",0.815,"1f83fc70e606e06e00e00e00e00e00e00e0760670e3fc1f8"],["c",0.778,"0f83fe30f707e07e00e00c00c00c00e00e037077073fe1fc"],["c",0.785,"0f83fc78e607e07e00e00e00e00e00e0060770779e3fe0f8"],["c",0.778,"1fc3fe70e607e07e00c00c00c00e00e00e0770770e3fe1f8"],["r",0.443,"f0ff3ff7dfe0fc0f80f80f80f80f80f80f80f80f80f80f80"],["r",0.55,"e3efffffefc0f80f00f00f00f00f00f00f00f00f00f00f00"],["r",0.474,"f1ff3ffff7e0780780700700700700700700700700700700"],["r",0.452,"f1ff3fff0fc0f80f80f80f00f00f00f00f00f00f00f00f00"],["r",0.48,"f0ffbf7fd7c0780780780780780780780780780780780780"],["o",0.857,"1f83fc78e706e07e07e07e07e07e07e07e0770678e3fc1f8"],["o",0.875,"0f01fc3fe70ee07e03c03c03c03c03e03e0770778e3fc1f0"],["o",0.854,"1f83fc70ee06e07c03c03c03c03c03c03e07e0670e7fc1f8"],["o",0.906,"0f03fc3fe70ee07c07c07c07c07c07c07e0760e79e3fc1f0"],["o",0.875,"1f83fc71ee0ee07e07c03c03c03c03e07e0770e71e3fc0f0"],["g",0.604,"1e33ff60fe07e07e07e07e07e0770f3f70070077073fe1f8"],["g",0.594,"3f379f60fe07c03c03c03c03e0760f7fb1e300360779e3fc"],["g",0.628,"1f33ff707607c03c03c03e07e0770f3ff0e3007e067fe3fc"],["g",0.58,"3f37ff60fe07c07c03c03c07e07f0f7fb0030076067fe1f8"],["g",0.614,"1f33ff707607e03e03e03e0360779f3ff0034036073fe1f8"],["a",0.893,"1f03f871c60c00c00c1fc7fc70ce0cc0cc0cc1ce3e7ef3c3"],["a",0.875,"1f83fc3fe70660700701f1ff7f7f07e07e07e0fe1f7ff3e3"],["a",0.873,"1f83fc71e60e60600601e3fe7f6e06e06c0ee0ef3e7f73e3"],["a",0.844,"1f83fe70ee07e0700701f3ff7f7f07c07c07e0ff3f7f73e3"],["a",0.926,"1f07f861c60c20e00e0fe7fe70ee0ec0ec0ec1ee3e7ef7c7"],["t",0.393,"0f00f00f0fff3f01f01f01f01f01f01f01f01f01f01ff07f"],["t",0.395,"0c01c01c0ffeffe1c01c01c01c01c01c01c01c01e01ff0ff"],["t",0.394,"0e01e01e0ffeffe3e03e03e03e03e03e03e03e03e01ff0ff"],["t",0.363,"0e01e01e0fff1e01e01e01e01e01e01e01e01e01e01ff0ff"],["t",0.395,"0e01e0ffeffeffe1e01e01e01e01e01e01e01e01e01ff0ff"],["P",0.794,"ff8ffec07c07c03c03c07c0effeff8c00c00c00c00c00c00"],["P",0.742,"ff8ffec06c03c03c03c03c07ffeff8c00c00c00c00c00c00"],["P",0.771,"ff8ffcc06c07c03c03c07e0effcff0c00c00c00c00c00c00"],["J",0.601,"03f03f007007007007007007007007007207e0778e7fc1f8"],["J",0.572,"07f03f007007007007007007007007007007e077077fe1fc"],["u",0.776,"c03c03c03c03c03c03c03c03c03c03c07c07e07f0f7fb3f3"],["u",0.817,"e07e07e07e07e07e07e07e07e07e07e07e07e0f73f7f71e3"],["u",0.776,"c07c07c07c07c07c07c07c07c07c07c07e07e0ffff7f33e3"],["u",0.778,"e03e03e03e03e03e03e03e03e03e03e07e07e0f7ff7fb3e3"],["u",0.773,"e07e07e07e07e07e07e07e07e07e07e07e07e07e0f7ff3f3"],["m",1.293,"9cebdfcf3c63c63c63863863863863863863863863863863"],["m",1.296,"9cefdfeffc73c63c61c61c61c61c61c61c61c61c61c61c61"],["m",1.325,"98cfdefffc63c63c63c63c63c63c63c63c63c63c63c63c63"],["m",1.296,"9cebdfef3c63c63c63861861861861861861861861861861"],["m",1.299,"9cebdec73c63c63c63c61c61c61c61c61c61c61c61c61c61"],["s",0.815,"1fc3fe706606e007003e01fc0fe00f007003c036073fe1f8"],["s",0.783,"1f87fc7fee06e06e007e03fc0fe01f007e07e0778f3fe1f8"],["s",0.782,"1f87fe70ee07e00e007c03f807e00e007007c07f0e7fe1f8"],["s",0.778,"3fc7fe607e03e00f007e03fc0fe00f007403e03f077fe1f8"],["s",0.817,"1f83fc70e607e007007803f80fc01e007007c07e077fe3fc"],["V",0.943,"c03c0360660660630c30c30c1181981980b00f00f0060060"],["V",0.941,"c03c0340260660620430c30c1081981980900f00f0060060"],["l",0.14,"ffffffffffffffffffffffffffffffffffffffffffffffff"],["(",0.296,"01e0781f03c0780780f80f80f80f807807803c00f007801e"],["(",0.284,"01e0f81e03c0780f00f00f00f00f00f007803c01f007801e"],["(",0.279,"01e0781f03c0780780f00f00f00f00f807803c01e007801e"],["(",0.278,"01e0781f03e07c0780f80f80f80f807807c03e00f007801e"],["T",0.8,"ffffff060060060060060060060060060060060060060060"],["p",0.604,"cfcffee07e07e07c03c03e07e07f0edfecf8c00c00c00c00"],["p",0.611,"efcf9ee07e07e07e07e07e07e07e06ffcef8e00e00e00e00"],["p",0.595,"cfcf9ee07e07c07c07c07c07e07f0effecf8c00c00c00c00"],["p",0.59,"c7cffef06e07e07c03c03e07e07f06ffec78c00c00c00c00"],[":",0.161,"fffffffff000000000000000000000000000000fffffffff"],[":",0.185,"fffffffff000000000000000000000000000ffffffffffff"],[":",0.185,"ffffffffffff000000000000000000000000000fffffffff"],[":",0.202,"fffffffff000000000000000000000000000000fffffffff"],[")",0.277,"7801e00f803c01e01f00f00f00f00f01f01e03c0f81e0780"],[")",0.304,"7c01e007803c01e01e00f00f00f00f01e01e03c0781f07c0"],[")",0.278,"7801e00f007c03e01e00f00f00f00f01e03e07c0f81e0780"],["b",0.596,"c00c00c00c00c78dfef0fe07e07c03c03c03e07e06f9ecfc"],["b",0.618,"c00c00c00c00df8ffcf0ee07c07c03c03c07e07e0effc9f8"],["b",0.595,"c00c00c00c00cfcffee07e07c03c03c03c03e07f0effec7c"],["b",0.604,"c00c00c00c00cf8ffef0ee07e07c03c03c07e07f0effccf8"],["S",0.806,"1f83fe6066026007007c01f807e007003003e037077fe1f8"],["S",0.75,"0f03fc70ee07e036007c03f807e00f803c03e037063fc1f8"],["S",0.805,"1f87fc60ee06e006007803f80fe00e003003c03e077fe1f8"],["S",0.79,"0f03fc70e6066026007c03f80fe00e007c03e037063fe1fc"],["S",0.83,"1f83fe7066026006007803f80fe00f003003c03e077fe1fc"],["v",0.964,"e07e0760660670e30c30c39c39c1981981f80f00f00f0060"],["v",0.915,"c03e0760660670e30c30c30c39c1981981980f00f00f00f0"],["U",0.827,"c03c03c03c03c03c03c03c03c03c03c03c03e0760e3fc1f8"],["U",0.771,"c03c03c03c03c03c03c03c03c03c03c03c03e077073fe1f8"],["8",0.66,"1f87de606e07e0760639e1f870ee07c03c03e07e077fe1f8"],["8",0.652,"1f83fc70e60660670e3fc3fc70ee07e03e03e0770e3fc1f8"],["8",0.646,"1f83fc606e07e0760770e1fc39e607e03c03e037077fe1f8"],["8",0.646,"1f87bc70ee06e0670e3fc3f870ee07c07c03e07e077fe1f8"],["8",0.629,"1f83fc70e60760770639c3fc78ee07c03c03e076073fe1f8"],["7",0.654,"ffffff00600e01c0180380300700600e00e00c01c01c01c0"],["7",0.642,"ffffff00e01c0180380700700e00c01c01c01c0380380380"],["7",0.661,"ffffff00600c01c0380300700600e00c01c01c01c0180180"],["7",0.652,"ffffff00700600c01c0180380700600e00e00c00c00c01c0"],["2",0.652,"1f87fee06e0700700700e00c0380701e0380700e00ffffff"],["2",0.668,"1f83fc70e60760300300700e01c0380f01c03807007fffff"],["2",0.647,"1fc7fe707e0760300700600e01c0700e01c0780e00ffffff"],["2",0.68,"1fc3de70760360300700600e01c0780f01e0380700ffffff"],["2",0.666,"1f83fe707e0740700700600e03c0780e01c0300700ffffff"],["6",0.659,"1f83dc706600e00e70dfcf0ee07c07c03e0760770e3fe0f8"],["6",0.64,"0f83fe70e607e00c00cfcf9ef07e03e03e036077063fe1f8"],["6",0.653,"0f83fc30e607600e20dfcffee06e07e07e0760770e3fc0f8"],["6",0.646,"1f83de707607e00c70dfcfdee07e07e03e0360770e3fc0f8"],["6",0.66,"0f83fe306600600e00cfcf8ee07e07e03e0360770e3fe0f8"],[",",0.44,"fffffffffffffffffffff07f07e07e0fc0fc1fc3f83f07e0"],[",",0.436,"ffffffffffffffffff01f03f03f03f07f0fe3fc7f83e0180"],[",",0.374,"fffffffffffffffffffff03f03f07f07f0ff0fe1fc3f87f0"],[",",0.429,"ffffffffffffffffffffffff03f03f07e0fc0fc1f83f87f0"],[",",0.438,"fffffffffffffffffffff03f03f07e07e0fe3fc7f8fe0700"],["9",0.645,"1f83fc60ee06e07c07e07e0771f3f300700640e61c7f81f0"],["9",0.628,"1f03fc70ee07c03c03e07e077ff3fb043007e0660e7fc1f0"],["9",0.668,"1f83fc706e06c07c07e0760779f3fb00700760660e3bc1f8"],["9",0.643,"1f87fc60ee06c07c07e07e0779f3fb003007c06e0e7fc3f8"],["9",0.64,"1f83fc70ee07e07e07e07e0779f3fb0e3007e0660e3fc1f0"],["5",0.682,"7fe7fe6006006006007fc7fe607007003003e0770e7fc1f8"],["5",0.643,"3fe3fe3007006006f87fee0e007003003c03e0770e3fc1f8"],["5",0.666,"3fe3fe3007006006707fc70e607007007407e07e0e7fc1f8"],["5",0.65,"3ff3ff7007007006f07fcf0e407003003c03e0770e7fc1f8"],["5",0.667,"3fe3fe3007006006f87fcf0e007007007c07e0660e3fc1f8"],[".",0.875,"ffffffffffffffffffffffffffffffffffffffffffffffff"],["3",0.659,"1f87fe606e0700700601c0f80fc00e007003e07f077fe1f8"],["3",0.651,"1f83fc70e60e00e00e03c07c00e007007e07e0770e3fc0f8"],["3",0.64,"1f03fc70ee0600600e01c07c00e007003003e076067fe1f8"],["3",0.668,"1f83fc60ee0600600600e0f80fc006007007e076063fc1f8"],["3",0.647,"1f87fc60ee0600600e03c0fc00e007007c03e07e0679c1f8"],["h",0.583,"e00e00e00e00efcfdee07e07e07e07e07e07e07e07e07e07"]];
+  var ocrPdf = null;
+  function ocr() { return ocrPdf || (ocrPdf = ocrCriar(TEMPL_OCR)); }
+
   async function textoPdf(u8) {
-    var bin = u8str(u8), out = [], pos = 0;
+    var bin = u8str(u8), out = [], pos = 0, conteudos = [];
     while (true) {
       var s = bin.indexOf('stream', pos); if (s < 0) break;
       if (bin.slice(s - 3, s) === 'end') { pos = s + 6; continue; }
@@ -68,6 +199,7 @@
       var dados = u8.subarray(ini, fim), txt;
       if (/ASCII85Decode/.test(dic)) dados = a85(bin.slice(ini, fim));
       txt = /FlateDecode/.test(dic) ? u8str(await inflar(dados)) : u8str(dados);
+      conteudos.push(txt);
       var re = /\((?:\\[\s\S]|[^\\)])*\)/g, m, linha = [];
       while ((m = re.exec(txt))) {
         linha.push(m[0].slice(1, -1).replace(/\\([0-7]{1,3}|[\s\S])/g, function (x, c) {
@@ -77,7 +209,12 @@
       }
       out.push(linha.join(' '));
     }
-    return out.join('\n');
+    var texto = out.join('\n');
+    // sem texto de verdade: tenta ler os contornos das letras
+    if (texto.replace(/[^A-Za-z0-9]/g, '').length < 40 && conteudos.length) {
+      try { var o = ocr().texto(conteudos); if (o) return o; } catch (e) {}
+    }
+    return texto;
   }
 
   // ---------- REST do SharePoint (usa o login que ja esta aberto) ----------
@@ -256,10 +393,10 @@
     } catch (e) { return false; }
   }
   async function lerMae(fileId) {
-    var cache = lerLS('gdj_ids4', {}) || {};
+    var cache = lerLS('gdj_ids5', {}) || {};
     if (cache[fileId] && (cache[fileId].id || cache[fileId].caixa)) return cache[fileId];
     var txt = await textoPdf(await baixarArquivo(fileId));
-    var m = /\bID(?:\s*Nr\.?)?\s*:?\s*(\d{15,19})\b/i.exec(txt);
+    var m = /\b[I1l]D(?:\s*Nr\.?)?\s*:?\s*(\d{15,19})\b/i.exec(txt);
     // guia da CAIXA tambem tem "ID" (para TED), entao o banco vem antes do ID
     var bb = /\b001-9\b|BANCO DO BRASIL/i.test(txt);
     var caixa = /\b104-0\b|CAIXA ECON/i.test(txt) && !(bb && m);
@@ -270,7 +407,14 @@
     var procs = [];
     (txt.match(/\d{7}\s*-\s*\d{2}\s*\.\s*\d{4}\s*\.\s*\d\s*\.\s*\d{2}\s*\.\s*\d{4}|\d{4}\.\d{3}\.\d{6}-\d|\b\d{20}\b/g) || []).forEach(function (x) { x = digitos(x); if (procs.indexOf(x) < 0 && procs.length < 6) procs.push(x); });
     var res = { id: m && !caixa ? m[1] : '', tipo: tipo, caixa: caixa, procs: procs };
-    if (res.id || res.caixa) { cache[fileId] = res; gravarLS('gdj_ids4', cache); }
+    if (caixa) {
+      // conta e n. do documento (ID para TED) escritos na guia mae da CAIXA
+      var mc = /txtConta\s+(\d{4})\.(\d{3})\.(\d{8})-(\d)/.exec(txt) || /CONTA\s*:?\s*(\d{4})\.(\d{3})\.(\d{8})-(\d)/i.exec(txt);
+      if (mc) res.conta = { ag: mc[1], op: mc[2], nu: mc[3], dv: mc[4] };
+      var md = /txtTedJudicialId\s+(\d{15,20})/.exec(txt) || /\b[lI1]D\s*:\s*(\d{15,20})/.exec(txt);
+      if (md) res.doc = md[1];
+    }
+    if (res.id || res.caixa) { cache[fileId] = res; gravarLS('gdj_ids5', cache); }
     return res;
   }
 
@@ -293,6 +437,12 @@
       var mc = /txtProcesso\s+([\d.\-]+)/.exec(t); g.procTxt = mc ? mc[1] : '';
       var ct = /txtConta\s+(\S+)/.exec(t); g.conta = ct ? ct[1] : '';
       var ti = /txtTedJudicialId\s+(\d+)/.exec(t); g.id = ti ? ti[1] : '';
+    } else if (/CAIXA\s*ECON|\b104.?0\b/.test(t) && /PROCESSO\s*:/.test(t)) {
+      // guia da CAIXA lida por OCR (PDF impresso)
+      g.banco = 'CAIXA';
+      var mo = /PROCESSO\s*:\s*([\d.\-]+)/.exec(t); g.procTxt = mo ? mo[1] : '';
+      var co = /CONTA\s*:\s*([\d.\-]+)/.exec(t); g.conta = co ? co[1] : '';
+      var io = /\b[lI1]D\s*:\s*(\d{15,20})/.exec(t); g.id = io ? io[1] : '';
     }
     g.proc = digitos(g.procTxt);
     // valor: fim da linha digitavel (BB) ou do codigo de barras de 47 digitos (CAIXA)
@@ -679,7 +829,7 @@
         '<td>' + (b ? '<span class="gdj_bk ' + b + '">' + b + '</span> ' : '') +
         '<select class="banco" title="Banco da guia mãe. Auto = o painel lê na guia mãe; troque se ele errar.">' + [['', 'Auto'], ['BB', 'BB'], ['CAIXA', 'CAIXA']].map(function (o) { return '<option value="' + o[0] + '"' + ((l.bancoManual || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
         '<td>' + (b === 'CAIXA' ? '<small style="color:#999">—</small>' : '<select class="tipo"><option value="">?</option>' + ['E', 'T', 'F'].map(function (t) { return '<option value="' + t + '"' + (l.tipo === t ? ' selected' : '') + '>' + TIPOS[t] + '</option>'; }).join('') + '</select>') + '</td>' +
-        '<td>' + (off ? '<span class="gdj_er">sem guia mãe na pasta</span>' : b === 'CAIXA' ? '<small title="A CAIXA acha a conta pelo número do processo; o script confere com a conta da última guia">' + (l.contaRef ? 'conta ' + esc(fmtConta(l.contaRef)) : 'conta pelo processo') + '</small>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
+        '<td>' + (off ? '<span class="gdj_er">sem guia mãe na pasta</span>' : b === 'CAIXA' ? '<small title="A CAIXA acha a conta pelo número do processo; o script confere com a conta da última guia">' + (l.contaRef ? 'conta ' + esc(fmtConta(l.contaRef)) : l.contaMae ? 'conta ' + esc(fmtConta(l.contaMae)) + ' (guia mãe)' : 'conta pelo processo') + (l.docMae ? '<br>doc. ' + esc(l.docMae) : '') + '</small>' : '<input class="id" placeholder="lido ao emitir" value="' + esc(l.idMae) + '">') + '</td>' +
         '<td class="st ' + (l.stc ? 'gdj_' + l.stc : '') + '">' + htmlStatus(l) + '</td>' +
         '<td><button class="gdj_clip" title="Subir o PDF desta guia (já sai com o nome certo)">📎</button></td></tr>';
     });
@@ -746,7 +896,7 @@
         if (minha !== rodadaBanco) return;
         try {
           var m = await lerMae(l.maeId);
-          l.banco = m.caixa ? 'CAIXA' : 'BB'; l.maeProcs = m.procs || [];
+          l.banco = m.caixa ? 'CAIXA' : 'BB'; l.maeProcs = m.procs || []; if (m.conta) l.contaMae = m.conta; if (m.doc) l.docMae = m.doc;
           if (!l.idMae && !m.caixa) l.idMae = m.id;
           if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
           if (!m.caixa && !m.id) status(l, 'ID não encontrado na guia mãe – digite o ID (ou escolha o banco)', 'er');
@@ -821,7 +971,7 @@
         if (precisaLer && !(l.bancoManual === 'BB' && l.idMae)) {
           status(l, 'Lendo a guia mãe…', 'an');
           var m = await lerMae(l.maeId);
-          l.banco = m.caixa ? 'CAIXA' : 'BB';
+          l.banco = m.caixa ? 'CAIXA' : 'BB'; if (m.conta) l.contaMae = m.conta; if (m.doc) l.docMae = m.doc;
           if (!l.idMae && !m.caixa) l.idMae = m.id;
           if (m.tipo && !l.tipoManual) l.tipo = m.tipo;
         }
@@ -830,8 +980,9 @@
         if (bancoDe(l) === 'CAIXA') {
           if (!digitos(l.proc) || digitos(l.proc).length !== 20) { status(l, 'Número do processo incompleto no nome da pasta/PD – corrija e busque de novo', 'er'); continue; }
           status(l, 'Lendo a conta da última guia…', 'an');
-          l.contaRef = await contaUltimaGuia(l);
-          itensCX.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, valor: l.valor, obs: obs(l.comp), conta: l.contaRef || null });
+          // conta de referencia: a da ultima guia mensal; se ainda nao tem guia mensal, a da guia mae
+          l.contaRef = await contaUltimaGuia(l) || l.contaMae || null;
+          itensCX.push({ k: l.chave, guia: l.guia, titulo: l.titulo + ' ' + l.comp.mm + '/' + l.comp.aaaa, proc: l.proc, valor: l.valor, obs: obs(l.comp), conta: l.contaRef || null, doc: l.docMae || '' });
           status(l, 'Na fila da CAIXA', 'an'); l.sel = false;
           continue;
         }

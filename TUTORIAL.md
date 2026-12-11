@@ -55,7 +55,7 @@ Depois de uma busca, clique em **✅ Conferir guias** (linha 1). O painel abre c
 | Mensagem | O que fazer |
 |---|---|
 | O BB pediu para colar uma lista | No painel do SharePoint, clique em **📋 Copiar lista** e cole. |
-| Guia mãe da CAIXA – fazer à mão | Guia da Caixa: continua manual. |
+| Guia mãe em PDF "impresso" (sem texto, ex.: Microsoft Print to PDF) | O painel lê os números da guia mesmo assim (processo, conta e n.º do documento). Se for foto/escaneada, não dá para ler: escolha o banco na coluna Banco. |
 | ID não encontrado na guia mãe | Digite o ID (18 dígitos depois de "ID" na guia mãe) na coluna e emita de novo. |
 | sem guia mãe | A pasta do processo não tem PDF começando com `GUIA`. |
 | O BB não aceitou o ID | Confira a Justiça e o ID e emita de novo. |
