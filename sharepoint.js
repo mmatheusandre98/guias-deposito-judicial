@@ -11,7 +11,7 @@
   var CX_INICIO = CX_ORIGEM + '/judicial';
   var SITE = '/sites/RPPag';
   var BASE_PADRAO = SITE + '/Shared Documents/Jurídico/Relatório 821/Controle/Por Processo Judicial/RP PENSÃO';
-  var VERSAO = '3.13.0';
+  var VERSAO = '3.13.1';
   if (location.hostname !== HOST) {
     alert('Abra o SharePoint RP Pag (' + HOST + '), com seu login, e clique no botão de novo.');
     return;
@@ -196,8 +196,12 @@
       var dic = bin.slice(Math.max(0, bin.lastIndexOf('obj', s)), s);
       pos = fim + 9;
       if (/\/Subtype\s*\/Image|\/FontFile|\/Length1/.test(dic)) continue;
-      var dados = u8.subarray(ini, fim), txt;
-      if (/ASCII85Decode/.test(dic)) dados = a85(bin.slice(ini, fim));
+      // tira a quebra de linha antes do "endstream": o Chrome descarta o fim do texto se sobrar lixo depois dos dados
+      var fimD = fim, lenD = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dic);
+      if (lenD && ini + (+lenD[1]) <= fim) fimD = ini + (+lenD[1]);
+      else while (fimD > ini && /[\r\n ]/.test(bin[fimD - 1])) fimD--;
+      var dados = u8.subarray(ini, fimD), txt;
+      if (/ASCII85Decode/.test(dic)) dados = a85(bin.slice(ini, fimD));
       txt = /FlateDecode/.test(dic) ? u8str(await inflar(dados)) : u8str(dados);
       conteudos.push(txt);
       var re = /\((?:\\[\s\S]|[^\\)])*\)/g, m, linha = [];
