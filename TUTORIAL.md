@@ -70,7 +70,7 @@ Depois de uma busca, clique em **✅ Conferir guias** (linha 1). O painel abre c
 - Nunca sobrescreve arquivo no SharePoint.
 - Só sobe uma guia se o processo e o valor escritos nela baterem com a PD (ou se você confirmar o aviso).
 - No comprovante do BB, confere se aparecem o processo e o valor da PD e guarda o ID da guia nova.
-- Fora do automático: guias da CAIXA e PDs com "Vinc. 1/Vinc. 2" no mesmo mês.
+- PDs com "Vinc. 1/Vinc. 2" no mesmo mês: cada vínculo aparece separado, com a sua guia.
 
 ---
 Feito por Matheus André dos Santos Mendonça – ID 51612119
